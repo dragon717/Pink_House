@@ -1440,6 +1440,37 @@ final class OpsCatalogEditorPersistenceTests: XCTestCase {
                        [reopened.asset(for: assetID)!.originalURL])
     }
 
+    func testExistingSeriesCoverImportWaitsForSaveAndQueuesImageWithCoverOnly() throws {
+        let store = try container()
+        let workspace = OpsWorkspace(context: store.mainContext)
+        suppressNetwork(workspace)
+        let shopID = try XCTUnwrap(workspace.addShopReturningID(name: "封面店家"))
+        let seriesID = try XCTUnwrap(workspace.addSeriesReturningID(shopID: shopID, name: "已有系列", year: nil, month: nil, season: nil))
+        XCTAssertTrue(workspace.saveDraft())
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+
+        let original = try writeImage(into: directory, name: "系列配置 新封面.png")
+        let assetID = try XCTUnwrap(workspace.importSingleImage(from: original))
+        XCTAssertNil(workspace.catalog.series.first?.cover)
+        XCTAssertNil(workspace.draft?.catalogSyncSeriesUpdatesJSON)
+        XCTAssertNotNil(workspace.previewImageURL(forReference: assetID))
+
+        XCTAssertTrue(workspace.updateSeriesCover(seriesID: seriesID, assetID: assetID))
+        XCTAssertTrue(workspace.saveCatalogEditorChanges(seriesID: seriesID, fields: [.cover]))
+        try FileManager.default.removeItem(at: original)
+        let reopened = OpsWorkspace(context: ModelContext(store))
+        XCTAssertEqual(reopened.catalog.series.first?.cover, assetID)
+        let frozen = try XCTUnwrap(reopened.draft?.catalogSyncSeriesUpdatesJSON)
+        let updates = try JSONDecoder().decode([OpsSeriesConfigUpdate].self, from: frozen)
+        XCTAssertEqual(updates.count, 1)
+        XCTAssertEqual(updates.first?.fields, [.cover])
+        XCTAssertEqual(updates.first?.assets.map(\.id), [assetID])
+        let staged = try XCTUnwrap(reopened.stagedImageURL(forReference: assetID))
+        XCTAssertNotNil(NSImage(contentsOf: staged))
+    }
+
     func testMacSeriesCoverResolvesDirectAndCanonicalReferencesAndPreviewFallback() throws {
         let store = try container()
         let workspace = OpsWorkspace(context: store.mainContext)

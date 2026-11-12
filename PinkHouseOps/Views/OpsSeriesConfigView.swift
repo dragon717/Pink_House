@@ -27,6 +27,7 @@
 import SwiftUI
 import AppKit
 import PinkHouseOpsCore
+import UniformTypeIdentifiers
 
 struct OpsReservationBatchEditor: View {
     @Binding var batches: [CatalogReservationBatch]
@@ -160,6 +161,8 @@ struct SeriesConfigSheet: View {
     // 封面（§6.2 系列级可编辑）
     @State private var coverAssetID: String?
     @State private var coverMessage: String?
+    @State private var showsCoverImporter = false
+    @State private var coverImportDraftID: String?
 
     // 价格表
     @State private var chartUnit = CatalogChartKind.price.defaultUnit
@@ -230,6 +233,8 @@ struct SeriesConfigSheet: View {
         .padding(20)
         .frame(width: 640, height: 640)
         .onAppear(perform: load)
+        .fileImporter(isPresented: $showsCoverImporter, allowedContentTypes: [.image],
+                      allowsMultipleSelection: false, onCompletion: importCover)
     }
 
     // MARK: 发售阶段
@@ -361,8 +366,12 @@ struct SeriesConfigSheet: View {
         VStack(alignment: .leading, spacing: 8) {
             Text("系列封面").font(.subheadline.weight(.semibold))
             HStack(spacing: 10) {
-                OpsPreviewableThumbnail(
-                    url: workspace.previewImageURL(forReference: coverAssetID), size: 48)
+                OpsImageUploadThumbnail(
+                    url: workspace.previewImageURL(forReference: coverAssetID),
+                    size: 48, title: "点击上传系列封面", actionTitle: "更换封面") {
+                        coverImportDraftID = workspace.draft?.id
+                        showsCoverImporter = true
+                    }
                 Picker("封面", selection: $coverAssetID) {
                     Text("不指定").tag(String?.none)
                     ForEach(workspace.catalog.assets) { asset in
@@ -383,8 +392,30 @@ struct SeriesConfigSheet: View {
                 }
                 .controlSize(.small)
             }
+            OpsFootnote(text: "点击空封面上传，或选择已有图片。选好后点「保存封面」同步。")
             if let coverMessage {
                 Text(coverMessage).font(.caption).foregroundStyle(.orange)
+            }
+        }
+    }
+
+    private func importCover(_ result: Result<[URL], Error>) {
+        switch result {
+        case .success(let urls):
+            guard let url = urls.first else { return }
+            guard let coverImportDraftID, workspace.draft?.id == coverImportDraftID, series != nil else {
+                coverMessage = "草稿或系列已变化，请重新打开当前系列后上传。"
+                return
+            }
+            guard let assetID = workspace.importSingleImage(from: url) else {
+                coverMessage = workspace.lastError ?? "封面导入失败，请重新选图。"
+                return
+            }
+            coverAssetID = assetID
+            coverMessage = nil
+        case .failure(let error):
+            if (error as? CocoaError)?.code != .userCancelled {
+                coverMessage = "封面导入失败：\(error.localizedDescription)"
             }
         }
     }
