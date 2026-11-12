@@ -1348,9 +1348,7 @@ struct ShopCatalogReservationSheet: View {
     @State private var selectedSize: String?
     @State private var purchaseBatchSelection = ShopCatalogPurchaseBatchSelection()
     @State private var userNote = ""
-    /// 尾款时间：nil = 待公布（仅付定金口径可设）
-    @State private var hasTailDate = false
-    @State private var tailDate = Date()
+    @State private var customFinalPaymentDate: Date?
     @State private var errorText: String?
 
     private var product: CatalogProduct? { store.product(id: productID) }
@@ -1372,12 +1370,6 @@ struct ShopCatalogReservationSheet: View {
         guard let series, !(series.reservationBatches ?? []).isEmpty,
               let schedule = series.paymentSchedule(batchID: selectedReservationBatchID) else { return phase }
         return ShopCatalogWardrobeEntryPolicy.purchasePhase(for: productID, series: schedule, store: store)
-    }
-
-    private var declaredTailWindow: CatalogBalanceDueApproximation.Window? {
-        guard let schedule = series?.paymentSchedule(batchID: selectedReservationBatchID) else { return nil }
-        return CatalogBalanceDueApproximation.declaredWindow(
-            of: schedule, anchor: schedule.reservationEndAt ?? archive.reservation?.endAt)
     }
 
     /// 后台预约价（= 定金 + 尾款总和）；「预约价全款」口径的入橱金额
@@ -1464,7 +1456,6 @@ struct ShopCatalogReservationSheet: View {
                     didInitializeEntryOption = true
                 }
             }
-            .onChange(of: selectedReservationBatchID) { _, _ in hasTailDate = false }
         }
         .interactiveDismissDisabled(isSavingToWardrobe)
         .presentationDetents([.medium, .large])
@@ -1523,12 +1514,10 @@ struct ShopCatalogReservationSheet: View {
                 LabeledContent(isFullPaid ? "本次入橱（全款·\(fullPaymentBasisText)）" : "本次入橱（已付定）",
                                value: ShopCatalogFormat.price(entryAmount))
                     .foregroundStyle(themeManager.accentTextColor)
-                // 全款口径不生成任何尾款任务，因此也不提供尾款时间设置
-                if !isFullPaid, (series?.reservationBatches ?? []).isEmpty, declaredTailWindow == nil {
-                    Toggle("自行设置尾款时间", isOn: $hasTailDate.animation())
-                    if hasTailDate {
-                        DatePicker("尾款时间", selection: $tailDate, displayedComponents: .date)
-                    }
+            }
+            if effectiveOption == .depositPaid, pendingBalance > 0 {
+                Section("尾款时间".appLocalized) {
+                    ShopCatalogFinalPaymentDateField(date: $customFinalPaymentDate)
                 }
             }
             Section("备注（选填）") {
@@ -1636,30 +1625,38 @@ struct ShopCatalogReservationSheet: View {
             size: selectedSize,
             priceMode: priceMode,
             reservationBatchID: selectedReservationBatchID,
-            hasCustomFinalPaymentDate: !isFullPaid && hasTailDate && declaredTailWindow == nil
+            customFinalPaymentDate: customFinalPaymentDate
         )
-        guard var draft = ShopCatalogWardrobeDraftBuilder.makeDraft(
+        guard let draft = ShopCatalogWardrobeDraftBuilder.makeDraft(
             selection: selection,
             store: store
         ) else {
             errorText = "生成衣橱记录失败"
             return
         }
-        // §17：尾款时间可设置；未设置 = 待公布（沿用草稿里的占位）。
-        // 全款口径没有尾款任务，不写尾款时间。
-        if !isFullPaid, hasTailDate, declaredTailWindow == nil {
-            draft = draft.with(finalPaymentDate: tailDate, finalPaymentEndDate: tailDate)
-        }
-        draft = draft.with(note: userNote)
         do {
             _ = try await ShopCatalogWardrobeAddition.add(
-                draft: draft,
+                draft: draft.with(note: userNote),
                 selection: selection,
                 store: store, modelContext: modelContext
             )
             dismiss()
         } catch {
             errorText = error.localizedDescription
+        }
+    }
+}
+
+struct ShopCatalogFinalPaymentDateField: View {
+    @Binding var date: Date?
+
+    var body: some View {
+        Toggle("自行设置尾款时间".appLocalized, isOn: Binding(
+            get: { date != nil },
+            set: { date = $0 ? Calendar.current.startOfDay(for: Date()) : nil }))
+        if let date {
+            DatePicker("尾款时间".appLocalized, selection: Binding(
+                get: { date }, set: { self.date = $0 }), displayedComponents: .date)
         }
     }
 }

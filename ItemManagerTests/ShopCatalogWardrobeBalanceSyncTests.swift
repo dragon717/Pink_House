@@ -98,6 +98,34 @@ final class ShopCatalogWardrobeBalanceSyncTests: XCTestCase {
 
     // MARK: 1. exact 声明：直接同步到具体时间
 
+    func testPersonalFinalPaymentDateOverridesPublishedBatchAndSurvivesCatalogRefresh() throws {
+        let batchID = "personal-date-batch"
+        let publishedDate = reservationEnd.addingTimeInterval(86_400 * 14)
+        let personalDate = publishedDate.addingTimeInterval(86_400 * 7)
+        let fixture = try makeFixture { series in
+            series.reservationBatches = [.init(id: batchID, name: "一团", balanceDueKind: .exact,
+                                              balanceDueAt: publishedDate)]
+        }
+        let selection = ShopCatalogWardrobeDraftBuilder.Selection(
+            productID: fixture.productID, priceMode: .reservation(depositPaid: 128),
+            reservationBatchID: batchID, customFinalPaymentDate: personalDate)
+        let draft = try XCTUnwrap(ShopCatalogWardrobeDraftBuilder.makeDraft(selection: selection, store: store))
+        XCTAssertEqual(draft.finalPaymentDate, personalDate)
+        XCTAssertEqual(draft.finalPaymentEndDate, personalDate)
+
+        let context = modelContext()
+        let clothing = try ShopCatalogWardrobeInserter.insert(
+            draft: draft, selection: selection, store: store, modelContext: context)
+        let reopened = ModelContext(context.container)
+        let records = try reopened.fetch(FetchDescriptor<Clothing>())
+        let saved = try XCTUnwrap(records.first { $0.id == clothing.id })
+        XCTAssertEqual(saved.catalogReservationBatchID, batchID)
+        XCTAssertEqual(saved.catalogFinalPaymentDateIsCustom, true)
+        XCTAssertEqual(ShopCatalogWardrobeBalanceSync.syncIfNeeded(store: store, modelContext: reopened).updatedCount, 0)
+        XCTAssertEqual(saved.finalPaymentDate, personalDate)
+        XCTAssertEqual(saved.finalPaymentEndDate, personalDate)
+    }
+
     func testExactDeclarationSyncsWardrobeWindow() throws {
         let fixture = try makeFixture { series in
             series.salePhase = .balancePending

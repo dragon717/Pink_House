@@ -12,7 +12,7 @@
 //
 //  1. **同步什么**：`Clothing.finalPaymentDate / finalPaymentEndDate`（尾款窗口）。
 //     `Clothing` 没有「阶段」字段——用户的尾款阶段就是由「是否还有待补尾款 +
-//     尾款窗口」表达的；运营侧进入「尾款中」后，窗口以系列声明为准同步过来。
+//     尾款窗口」表达的；目录日期跟随系列声明，用户自行填写的日期保留。
 //
 //  2. **只动哪些记录**：带 `catalogProductID` 引用、`isDepositPlan == true`、
 //     未软删、且 `isFinalPaymentPlan`（真在定金/尾款流程里）。
@@ -80,6 +80,7 @@ enum ShopCatalogWardrobeBalanceSync {
             // 全款（不生成任务）/ 已付清（markFinalPaymentCompleted 之后）一律不动
             guard clothing.isFinalPaymentPlan else { continue }
             report.checkedCount += 1
+            guard clothing.catalogFinalPaymentDateIsCustom != true else { continue }
 
             // 数据独立：商品已被运营删除/下架 → 跳过，用户记录原样保留
             guard let productID = clothing.catalogProductID,

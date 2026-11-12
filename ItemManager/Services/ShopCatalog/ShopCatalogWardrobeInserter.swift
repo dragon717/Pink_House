@@ -60,7 +60,12 @@ enum ShopCatalogWardrobeDraftBuilder {
         var size: String? = nil
         var priceMode: PriceMode = .stock
         var reservationBatchID: String? = nil
-        var hasCustomFinalPaymentDate = false
+        var customFinalPaymentDate: Date? = nil
+
+        var reservationFinalPaymentDate: Date? {
+            guard case .reservation = priceMode else { return nil }
+            return customFinalPaymentDate
+        }
     }
 
     /// 单件草稿。失败（查不到商品）返回 nil。
@@ -148,7 +153,10 @@ enum ShopCatalogWardrobeDraftBuilder {
         // 窗口解法唯一口径 `CatalogBalanceDueApproximation.declaredWindow`（与同步共用）。
         // 全款（balance == 0）不生成尾款任务，窗口无意义，不在此改。
         // 备注留给用户，来源说明在确认页展示。完全无声明 → 维持旧行为（预约结束 = 尾款开始；结束未公布用开始时间占位）。
-        if isDepositPlan, balanceAmount > 0, let schedule {
+        if balanceAmount > 0, let date = selection.reservationFinalPaymentDate {
+            finalPaymentStart = date
+            finalPaymentEnd = date
+        } else if isDepositPlan, balanceAmount > 0, let schedule {
             let anchor = schedule.reservationEndAt ?? archive.reservation?.endAt
             if let window = CatalogBalanceDueApproximation.declaredWindow(of: schedule, anchor: anchor),
                window.start != finalPaymentStart || window.end != finalPaymentEnd {
@@ -315,8 +323,6 @@ extension ClothingEditDraft {
         priceTotal: Double? = nil,
         balance: Double? = nil,
         note: String? = nil,
-        finalPaymentDate: Date? = nil,
-        finalPaymentEndDate: Date? = nil,
         isResaleTransfer: Bool? = nil
     ) -> ClothingEditDraft {
         ClothingEditDraft(
@@ -350,8 +356,8 @@ extension ClothingEditDraft {
             depositDate: depositDate,
             isDepositPlan: isDepositPlan,
             reservationKindRawValue: reservationKindRawValue,
-            finalPaymentDate: finalPaymentDate ?? self.finalPaymentDate,
-            finalPaymentEndDate: finalPaymentEndDate ?? self.finalPaymentEndDate,
+            finalPaymentDate: finalPaymentDate,
+            finalPaymentEndDate: finalPaymentEndDate,
             note: note ?? self.note,
             accessoryList: accessoryList,
             sizeChartImagePath: sizeChartImagePath,
@@ -388,10 +394,12 @@ enum ShopCatalogWardrobeInserter {
             clothing.catalogProductID = product.id
             clothing.catalogReservationBatchID = store.seriesForPurchase(id: product.seriesID)?
                 .reservationBatch(id: selection.reservationBatchID)?.id
-            // 已分团但该团尚未公布时间：不把预约结束日或加购当天冒充尾款日。
-            if let series = store.seriesForPurchase(id: product.seriesID),
+            if clothing.isFinalPaymentPlan, draft.balance > 0, let date = selection.reservationFinalPaymentDate {
+                clothing.finalPaymentDate = date
+                clothing.finalPaymentEndDate = date
+                clothing.catalogFinalPaymentDateIsCustom = true
+            } else if let series = store.seriesForPurchase(id: product.seriesID),
                !(series.reservationBatches ?? []).isEmpty,
-               !selection.hasCustomFinalPaymentDate,
                let schedule = series.paymentSchedule(batchID: selection.reservationBatchID),
                CatalogBalanceDueApproximation.declaredWindow(
                    of: schedule, anchor: schedule.reservationEndAt

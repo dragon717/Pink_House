@@ -55,6 +55,7 @@ struct ShopCatalogWardrobeMergeView: View {
     @State private var isInserting = false
     @State private var purchaseBatchSelection = ShopCatalogPurchaseBatchSelection()
     @State private var userNote = ""
+    @State private var customFinalPaymentDates: [String: Date] = [:]
 
     private var reservationBatchBySeries: [String: String] { purchaseBatchSelection.selectedIDs }
     private var needsPurchaseBatchSelection: Bool {
@@ -210,6 +211,7 @@ struct ShopCatalogWardrobeMergeView: View {
                     if !accessoryCandidates.isEmpty { accessorySection }
                     if primaryItems.count > 1 { splitNotice }
                 }
+                finalPaymentDateSection
                 if !saveIndividually { totalSection }
                 TextField("备注（选填，写下你想记录的内容）", text: $userNote, axis: .vertical)
                     .padding(14)
@@ -237,6 +239,33 @@ struct ShopCatalogWardrobeMergeView: View {
                     ShopCatalogPurchaseBatchPicker(series: series, selectedID: Binding(
                         get: { purchaseBatchSelection.selectedIDs[series.id] },
                         set: { purchaseBatchSelection.selectedIDs[series.id] = $0 }))
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(14)
+            .themeSkinSectionCard(cornerRadius: 16)
+        }
+    }
+
+    @ViewBuilder
+    private var finalPaymentDateSection: some View {
+        let accessories: Set<String> = saveIndividually ? [] : selection.includedAccessoryIDs
+        let pendingItems = includedItems.filter { item in
+            !accessories.contains(item.product.id) && effectiveEntryOption(for: item.product.id) == .depositPaid
+        }
+        if !pendingItems.isEmpty {
+            VStack(alignment: .leading, spacing: 10) {
+                Text("尾款时间".appLocalized).font(.subheadline.weight(.semibold))
+                ForEach(pendingItems, id: \.product.id) { item in
+                    let id = item.product.id
+                    VStack(alignment: .leading, spacing: 6) {
+                        if includedItems.count > 1 {
+                            Text(item.product.name).font(.footnote).foregroundStyle(.secondary)
+                        }
+                        ShopCatalogFinalPaymentDateField(date: Binding(
+                            get: { customFinalPaymentDates[id] },
+                            set: { customFinalPaymentDates[id] = $0 }))
+                    }
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -526,7 +555,8 @@ struct ShopCatalogWardrobeMergeView: View {
                 color: colorByProduct[id],
                 size: sizeByProduct[id],
                 priceMode: resolvedMode,
-                reservationBatchID: reservationBatchBySeries[item.product.seriesID]
+                reservationBatchID: reservationBatchBySeries[item.product.seriesID],
+                customFinalPaymentDate: customFinalPaymentDates[id]
             )
         }
         do {
