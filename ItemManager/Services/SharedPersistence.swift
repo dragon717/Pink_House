@@ -10,7 +10,6 @@ import SwiftData
 import WidgetKit
 import SwiftUI
 import CoreData
-import ImageIO
 import os
 
 private enum SharedPersistencePerformanceConfig {
@@ -392,106 +391,69 @@ class SharedContainer {
         let context = sharedModelContainer.mainContext
         
         do {
-            // 1. Fetch Data (只获取未删除的数据)
-            var descriptor = FetchDescriptor<Clothing>(predicate: #Predicate { $0.deletedAt == nil }, sortBy: [SortDescriptor(\.purchaseDate, order: .reverse)])
+            var descriptor = FetchDescriptor<Clothing>(predicate: #Predicate { $0.deletedAt == nil && !$0.isDeleted })
             descriptor.relationshipKeyPathsForPrefetching = [\Clothing.accessoryItems]
             let clothings = try context.fetch(descriptor)
-            
-            // 2. Calculate Stats
-            let totalCount = clothings.reduce(0) { $0 + $1.stock }
-            let totalStyleCount = clothings.count
-            let totalPrice = clothings.reduce(Decimal(0)) { $0 + $1.wardrobeListValueAmount }
-            
-            // Calculate Deposit and Balance for active plans
-            // Note: App default view filters by current year. Widget should match this to be less confusing.
             let calendar = Calendar.current
-            let currentYear = calendar.component(.year, from: Date())
-            
-            let depositPlans = clothings.filter { clothing in
-                guard clothing.isFinalPaymentPlan else { return false }
-                // Filter by current year if finalPaymentDate exists
-                if let paymentDate = clothing.finalPaymentDate {
-                    let year = calendar.component(.year, from: paymentDate)
-                    return year == currentYear
+            let currentYear = calendar.component(.year, from: now)
+            let today = calendar.startOfDay(for: now)
+            var months = (1...12).map {
+                WidgetMonthInfo(month: $0, year: currentYear, count: 0, totalBalance: 0, totalDeposit: 0)
+            }
+            var totalCount = 0
+            var ownedStyleCount = 0
+            var totalPrice: Decimal = 0
+            var pendingCount = 0
+            var upcomingDays = Set<Date>()
+
+            for clothing in clothings {
+                let count = FinancialDataSanitizer.stock(clothing.stock)
+                totalPrice += clothing.wardrobeListValueAmount
+                switch clothing.reservationKind {
+                case .owned:
+                    totalCount += count
+                    ownedStyleCount += 1
+                    continue
+                case .fullPaymentReservation, .sold:
+                    continue
+                case .depositPlan:
+                    break
                 }
-                return false
-            }
-            
-            let depositCount = depositPlans.reduce(0) { $0 + $1.stock }
-            let depositStyleCount = depositPlans.count // Number of unique clothing items (styles) in the plan
-            // 注意：totalDeposit 和 totalBalance 已经包含了 stock 的乘法，所以这里直接使用
-            let totalDeposit = depositPlans.reduce(0) { $0 + $1.wardrobeListTotalDeposit }
-            let totalBalance = depositPlans.reduce(0) { $0 + $1.wardrobeListTotalBalance }
-            
-            // 3. Recent Items & Image Processing (Optimized)
-            // Extract DTOs for background processing
-            let recentItemLimit = SharedPersistencePerformanceConfig.isLowMemoryDevice ? 3 : 5
-            let recentClothings = Array(clothings.prefix(recentItemLimit))
-            let recentDTOs = recentClothings.map { clothing in
-                ClothingWidgetDataDTO(
-                    id: clothing.id,
-                    name: clothing.name,
-                    price: clothing.unitTotalPrice,
-                    stock: clothing.stock,
-                    imagePath: clothing.imagePaths.first
-                )
-            }
-            
-            // 5. Month Stats (Pre-calculate here to avoid passing objects)
-            var monthStats: [WidgetMonthInfo] = []
-            for month in 1...12 {
-                let monthlyItems = depositPlans.filter { clothing in
-                    guard let paymentDate = clothing.finalPaymentDate else { return false }
-                    let itemMonth = calendar.component(.month, from: paymentDate)
-                    let itemYear = calendar.component(.year, from: paymentDate)
-                    return itemMonth == month && itemYear == currentYear
+                pendingCount += count
+                guard let paymentDate = clothing.finalPaymentDate else { continue }
+                if paymentDate >= today {
+                    upcomingDays.insert(calendar.startOfDay(for: paymentDate))
                 }
-                
-                let count = monthlyItems.reduce(0) { $0 + $1.stock }
-                // 注意：totalDeposit 和 totalBalance 已经包含了 stock 的乘法，所以这里直接使用
-                let mBalance = monthlyItems.reduce(0) { $0 + $1.wardrobeListTotalBalance }
-                let mDeposit = monthlyItems.reduce(0) { $0 + $1.wardrobeListTotalDeposit }
-                
-                monthStats.append(WidgetMonthInfo(
-                    month: month,
-                    year: currentYear,
-                    count: count,
-                    totalBalance: mBalance,
-                    totalDeposit: mDeposit
-                ))
+                let parts = calendar.dateComponents([.year, .month], from: paymentDate)
+                guard parts.year == currentYear, let month = parts.month, months.indices.contains(month - 1) else { continue }
+                months[month - 1].count += count
+                months[month - 1].totalBalance += clothing.wardrobeListTotalBalance
+                months[month - 1].totalDeposit += clothing.wardrobeListTotalDeposit
             }
-            
-            // 获取 widgetImagesDirectory 路径（在主线程）
-            guard let widgetImagesDir = WidgetDataManager.shared.widgetImagesDirectory else {
-                widgetLogger.error("sync_abort reason=\(reason) widget_directory_missing=true")
-                return
+
+            let watch = WatchWardrobeSnapshot(
+                pendingCount: pendingCount,
+                wardrobeCount: totalCount,
+                upcomingDates: Array(upcomingDays.sorted().prefix(WatchWardrobeSnapshot.maximumDateCount))
+            )
+            let widgetData = WidgetData(
+                totalCount: totalCount,
+                totalStyleCount: ownedStyleCount,
+                totalPrice: totalPrice,
+                totalDeposit: months.reduce(0) { $0 + $1.totalDeposit },
+                totalBalance: months.reduce(0) { $0 + $1.totalBalance },
+                monthStats: months,
+                watch: watch
+            )
+            if try WidgetDataManager.shared.saveIfChanged(widgetData) {
+                WidgetCenter.shared.reloadTimelines(ofKind: WidgetDataManager.widgetKind)
             }
-            
-            // Run image processing in background
-            let widgetData = await Task.detached(priority: .background) {
-                let processedItems = SharedContainer.processWidgetImages(dtos: recentDTOs, widgetImagesDir: widgetImagesDir)
-                
-                return WidgetData(
-                    totalCount: totalCount,
-                    totalStyleCount: totalStyleCount,
-                    depositCount: depositCount,
-                    depositStyleCount: depositStyleCount,
-                    totalPrice: totalPrice,
-                    totalDeposit: totalDeposit,
-                    totalBalance: totalBalance,
-                    seriesStats: [],
-                    monthStats: monthStats,
-                    recentClothings: processedItems,
-                    lastUpdated: Date()
-                )
-            }.value
-            
-            WidgetDataManager.shared.save(data: widgetData)
-            WidgetCenter.shared.reloadAllTimelines()
+            #if os(iOS)
+            PhoneWatchWardrobeSync.shared.publish(watch)
+            #endif
             lastSuccessfulWidgetSyncByBucket[throttleBucket] = Date()
             let durationMs = Int(Date().timeIntervalSince(startedAt) * 1000)
-            widgetLogger.info("sync_finish reason=\(reason) duration_ms=\(durationMs) clothing_count=\(clothings.count) deposit_plan_count=\(depositPlans.count) recent_item_limit=\(recentItemLimit) low_memory=\(SharedPersistencePerformanceConfig.isLowMemoryDevice)")
-            
+            widgetLogger.info("sync_finish reason=\(reason) duration_ms=\(durationMs) clothing_count=\(clothings.count)")
         } catch {
             widgetLogger.error("sync_failed reason=\(reason) error=\(error.localizedDescription)")
         }
@@ -509,93 +471,7 @@ class SharedContainer {
         return reason
     }
     
-    // DTO for safe transfer to background task
-    struct ClothingWidgetDataDTO: Sendable {
-        let id: UUID
-        let name: String
-        let price: Decimal
-        let stock: Int
-        let imagePath: String?
-    }
-    
-    // Static function to run in background
-    // 标记为 nonisolated 允许从后台任务调用
-    nonisolated static func processWidgetImages(dtos: [ClothingWidgetDataDTO], widgetImagesDir: URL) -> [WidgetClothing] {
-        var widgetClothings: [WidgetClothing] = []
-        
-        let fileManager = FileManager.default
-        // Assuming images are stored in Documents/Images
-        guard let documentsPath = fileManager.urls(for: .documentDirectory, in: .userDomainMask).first?.appendingPathComponent("Images") else {
-            return dtos.map {
-                WidgetClothing(id: $0.id, name: $0.name, price: $0.price, stock: $0.stock, imagePath: nil)
-            }
-        }
-        
-        for dto in dtos {
-            var widgetImagePath: String? = nil
-            
-            if let originalPath = dto.imagePath {
-                let sourceURL = documentsPath.appendingPathComponent(originalPath)
-                let destFileName = "thumb_\(originalPath)"
-                let destURL = widgetImagesDir.appendingPathComponent(destFileName)
-                
-                // Compress and Copy if not exists
-                if !fileManager.fileExists(atPath: destURL.path) {
-                    if fileManager.fileExists(atPath: sourceURL.path),
-                       let data = makeWidgetThumbnailJPEGData(sourceURL: sourceURL) {
-                        try? data.write(to: destURL)
-                        widgetImagePath = destFileName
-                    }
-                } else {
-                    widgetImagePath = destFileName
-                }
-            }
-            
-            widgetClothings.append(WidgetClothing(
-                id: dto.id,
-                name: dto.name,
-                price: dto.price,
-                stock: dto.stock,
-                imagePath: widgetImagePath
-            ))
-        }
-        return widgetClothings
-    }
 
-    private nonisolated static func makeWidgetThumbnailJPEGData(sourceURL: URL) -> Data? {
-        autoreleasepool {
-            let sourceOptions = [kCGImageSourceShouldCache: false] as CFDictionary
-            guard let imageSource = CGImageSourceCreateWithURL(sourceURL as CFURL, sourceOptions) else {
-                return nil
-            }
-
-            let thumbnailOptions = [
-                kCGImageSourceCreateThumbnailFromImageAlways: true,
-                kCGImageSourceCreateThumbnailWithTransform: true,
-                kCGImageSourceShouldCacheImmediately: false,
-                kCGImageSourceThumbnailMaxPixelSize: 300
-            ] as CFDictionary
-
-            guard let thumbnail = CGImageSourceCreateThumbnailAtIndex(imageSource, 0, thumbnailOptions) else {
-                return nil
-            }
-
-            let data = NSMutableData()
-            guard let destination = CGImageDestinationCreateWithData(data, "public.jpeg" as CFString, 1, nil) else {
-                return nil
-            }
-
-            let destinationOptions = [
-                kCGImageDestinationLossyCompressionQuality: 0.5
-            ] as CFDictionary
-            CGImageDestinationAddImage(destination, thumbnail, destinationOptions)
-
-            guard CGImageDestinationFinalize(destination) else {
-                return nil
-            }
-            return data as Data
-        }
-    }
 }
 
 // MARK: - 向后兼容的类型别名

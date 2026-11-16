@@ -28,6 +28,9 @@ struct WidgetSettingsView: View {
     
     var body: some View {
         AdaptiveSettingsView(title: "小组件设置") {
+            #if os(iOS)
+            WatchDialGarmentSettings()
+            #endif
             // MARK: - Multi-Size Background Section
             AdaptiveSection(header: "分尺寸设置") {
                 VStack(alignment: .leading, spacing: 16) {
@@ -148,7 +151,7 @@ struct WidgetSettingsView: View {
                         TutorialStepRow(
                             number: 4,
                             title: "个性化配置",
-                            description: "长按已添加的小组件，选择“编辑小组件”，可以切换【按月份】或【按系列】统计。",
+                            description: "长按已添加的小组件，选择“编辑小组件”，可以切换尾款日历、下次尾款或衣橱概览。",
                             icon: "slider.horizontal.3"
                         )
                         

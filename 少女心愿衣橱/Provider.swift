@@ -1,80 +1,56 @@
-//
-//  Provider.swift
-//  ItemManager
-//
-//  Created by 少女心愿 Dev on 1/20/26.
-//
-
-import WidgetKit
 import SwiftUI
-import SwiftData
+import WidgetKit
 
 struct SimpleEntry: TimelineEntry {
     let date: Date
-    let size: WidgetSize
-    let monthStats: [WidgetMonthInfo]
-    
-    // New Fields for High Information Density
-    let totalCount: Int
-    let totalStyleCount: Int
-    let depositCount: Int
-    let depositStyleCount: Int
-    let totalPrice: Decimal
-    let totalDeposit: Decimal
-    let totalBalance: Decimal
-    let recentClothings: [WidgetClothing]
+    let data: WidgetData
+    let mode: WardrobeWidgetMode
+    let background: UIImage?
 }
 
 struct Provider: AppIntentTimelineProvider {
-    @MainActor
     func placeholder(in context: Context) -> SimpleEntry {
-        SimpleEntry(
-            date: Date(), 
-            size: .small, 
-            monthStats: [],
-            totalCount: 0,
-            totalStyleCount: 0,
-            depositCount: 0,
-            depositStyleCount: 0,
-            totalPrice: 0,
-            totalDeposit: 0,
-            totalBalance: 0,
-            recentClothings: []
-        )
+        SimpleEntry(date: .now, data: .empty, mode: .calendar, background: nil)
     }
 
-    @MainActor
     func snapshot(for configuration: ConfigurationAppIntent, in context: Context) async -> SimpleEntry {
-        createEntry(with: configuration)
+        context.isPreview ? placeholder(in: context) : entry(for: configuration, in: context)
     }
 
-    @MainActor
     func timeline(for configuration: ConfigurationAppIntent, in context: Context) async -> Timeline<SimpleEntry> {
-        let entry = createEntry(with: configuration)
-        
-        // 每天更新一次，或者当数据变化时（通过 App 端触发 reload）
-        // 这里设置每小时刷新一次作为保底
-        let nextUpdate = Calendar.current.date(byAdding: .hour, value: 1, to: Date())!
-        return Timeline(entries: [entry], policy: .after(nextUpdate))
+        let current = entry(for: configuration, in: context)
+        let calendar = Calendar.current
+        let dates: [Date]
+        switch current.mode {
+        case .calendar:
+            if let monthStart = calendar.dateInterval(of: .month, for: current.date)?.start {
+                let remainingMonths = 12 - calendar.component(.month, from: current.date)
+                dates = (1..<(remainingMonths + 2)).compactMap { calendar.date(byAdding: .month, value: $0, to: monthStart) }
+            } else {
+                dates = []
+            }
+        case .nextPayment:
+            dates = current.data.watch?.upcomingDates.compactMap {
+                calendar.date(byAdding: .day, value: 1, to: calendar.startOfDay(for: $0))
+            } ?? []
+        case .wardrobe:
+            dates = []
+        }
+        let future = Set(dates.filter { $0 > current.date }).sorted().map {
+            SimpleEntry(date: $0, data: current.data, mode: current.mode, background: current.background)
+        }
+        return Timeline(entries: [current] + future, policy: .never)
     }
-    
-    @MainActor
-    private func createEntry(with configuration: ConfigurationAppIntent? = nil) -> SimpleEntry {
-        // 从共享容器中 Load 数据
-        let data = WidgetDataManager.shared.load()
-        
-        return SimpleEntry(
-            date: Date(),
-            size: .small, // 尺寸参数不再重要，视图会根据 family 自适应
-            monthStats: data.monthStats,
-            totalCount: data.totalCount,
-            totalStyleCount: data.totalStyleCount,
-            depositCount: data.depositCount,
-            depositStyleCount: data.depositStyleCount,
-            totalPrice: data.totalPrice,
-            totalDeposit: data.totalDeposit,
-            totalBalance: data.totalBalance,
-            recentClothings: data.recentClothings
-        )
+
+    private func entry(for configuration: ConfigurationAppIntent, in context: Context) -> SimpleEntry {
+        let family: WidgetFamilyType
+        switch context.family {
+        case .systemSmall: family = .small
+        case .systemMedium: family = .medium
+        case .systemLarge: family = .large
+        default: family = .common
+        }
+        return SimpleEntry(date: .now, data: WidgetDataManager.shared.load(), mode: configuration.mode,
+                           background: WidgetBackgroundManager.shared.loadImage(for: family))
     }
 }

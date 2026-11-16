@@ -9,6 +9,10 @@
 /* Begin PBXBuildFile section */
 		12026ABC0000000000000003 /* Localizable.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = 12026ABC0000000000000001 /* Localizable.xcstrings */; };
 		12026ABC0000000000000004 /* InfoPlist.strings in Resources */ = {isa = PBXBuildFile; fileRef = 12026ABC0000000000000002 /* InfoPlist.strings */; };
+		A27A00000000000000000012 /* PinkHouseWatch.app in Embed Watch Content */ = {isa = PBXBuildFile; fileRef = A27A00000000000000000003 /* PinkHouseWatch.app */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		A27A00000000000000000013 /* PinkHouseWatchWidgets.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = A27A00000000000000000004 /* PinkHouseWatchWidgets.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		A27A00000000000000000020 /* ItemManager/Services/WatchWardrobeSnapshot.swift in Sources */ = {isa = PBXBuildFile; fileRef = A27A0000000000000000001F /* ItemManager/Services/WatchWardrobeSnapshot.swift */; };
+		A27A00000000000000000021 /* ItemManager/Services/WatchWardrobeSnapshot.swift in Sources */ = {isa = PBXBuildFile; fileRef = A27A0000000000000000001F /* ItemManager/Services/WatchWardrobeSnapshot.swift */; };
 		A280DB932F443697002CBC10 /* GoogleGenerativeAI in Frameworks */ = {isa = PBXBuildFile; productRef = A280DB922F443697002CBC10 /* GoogleGenerativeAI */; };
 		A2AE59C32F1EB85300B4B6EB /* WidgetKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = A2AE59C22F1EB85300B4B6EB /* WidgetKit.framework */; };
 		A2AE59C52F1EB85300B4B6EB /* SwiftUI.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = A2AE59C42F1EB85300B4B6EB /* SwiftUI.framework */; };
@@ -26,6 +30,20 @@
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
+		A27A00000000000000000014 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = A2AE586B2F19377500B4B6EB /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = A27A00000000000000000001;
+			remoteInfo = PinkHouseWatch;
+		};
+		A27A00000000000000000015 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = A2AE586B2F19377500B4B6EB /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = A27A00000000000000000002;
+			remoteInfo = PinkHouseWatchWidgets;
+		};
 		A2AE58852F19377600B4B6EB /* PBXContainerItemProxy */ = {
 			isa = PBXContainerItemProxy;
 			containerPortal = A2AE586B2F19377500B4B6EB /* Project object */;
@@ -57,6 +75,28 @@
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXCopyFilesBuildPhase section */
+		A27A00000000000000000010 /* Embed Watch Content */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "$(CONTENTS_FOLDER_PATH)/Watch";
+			dstSubfolderSpec = 16;
+			files = (
+				A27A00000000000000000012 /* PinkHouseWatch.app in Embed Watch Content */,
+			);
+			name = "Embed Watch Content";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		A27A00000000000000000011 /* Embed Foundation Extensions */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 13;
+			files = (
+				A27A00000000000000000013 /* PinkHouseWatchWidgets.appex in Embed Foundation Extensions */,
+			);
+			name = "Embed Foundation Extensions";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		A2AE59DB2F1EB85400B4B6EB /* Embed Foundation Extensions */ = {
 			isa = PBXCopyFilesBuildPhase;
 			buildActionMask = 2147483647;
@@ -81,6 +121,9 @@
 		12026ABC0000000000000016 /* de */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = de; path = de.lproj/InfoPlist.strings; sourceTree = "<group>"; };
 		12026ABC0000000000000017 /* es */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = es; path = es.lproj/InfoPlist.strings; sourceTree = "<group>"; };
 		12026ABC0000000000000018 /* pt-BR */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = "pt-BR"; path = "pt-BR.lproj/InfoPlist.strings"; sourceTree = "<group>"; };
+		A27A00000000000000000003 /* PinkHouseWatch.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = PinkHouseWatch.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		A27A00000000000000000004 /* PinkHouseWatchWidgets.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = PinkHouseWatchWidgets.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		A27A0000000000000000001F /* ItemManager/Services/WatchWardrobeSnapshot.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ItemManager/Services/WatchWardrobeSnapshot.swift; sourceTree = SOURCE_ROOT; };
 		A2AE58732F19377500B4B6EB /* ItemManager.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = ItemManager.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		A2AE58842F19377600B4B6EB /* ItemManagerTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = ItemManagerTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		A2AE588E2F19377600B4B6EB /* ItemManagerUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = ItemManagerUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -100,6 +143,20 @@
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
+		A27A00000000000000000007 /* Exceptions for "PinkHouseWatch" folder in "PinkHouseWatch" target */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				Info.plist,
+			);
+			target = A27A00000000000000000001 /* PinkHouseWatch */;
+		};
+		A27A00000000000000000008 /* Exceptions for "PinkHouseWatchWidgets" folder in "PinkHouseWatchWidgets" target */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				Info.plist,
+			);
+			target = A27A00000000000000000002 /* PinkHouseWatchWidgets */;
+		};
 		A2AE58962F19377600B4B6EB /* Exceptions for "ItemManager" folder in "ItemManager" target */ = {
 			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
 			membershipExceptions = (
@@ -111,16 +168,9 @@
 		A2AE59E92F1EB9C200B4B6EB /* Exceptions for "ItemManager" folder in "少女心愿衣橱Extension" target */ = {
 			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
 			membershipExceptions = (
-				Brand.swift,
-				Clothing.swift,
-				Item.swift,
-				Services/FinancialDataSanitizer.swift,
-				Services/SharedPersistence.swift,
+				Services/WatchWardrobeSnapshot.swift,
 				Services/WidgetBackgroundManager.swift,
 				Services/WidgetDataManager.swift,
-				Tag.swift,
-				Utilities/SeriesAnalyzer.swift,
-				Utilities/SharedTypes.swift,
 			);
 			target = A2AE59BF2F1EB85300B4B6EB /* 少女心愿衣橱Extension */;
 		};
@@ -134,6 +184,22 @@
 /* End PBXFileSystemSynchronizedBuildFileExceptionSet section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
+		A27A00000000000000000005 /* PinkHouseWatch */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			exceptions = (
+				A27A00000000000000000007 /* Exceptions for "PinkHouseWatch" folder in "PinkHouseWatch" target */,
+			);
+			path = PinkHouseWatch;
+			sourceTree = "<group>";
+		};
+		A27A00000000000000000006 /* PinkHouseWatchWidgets */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			exceptions = (
+				A27A00000000000000000008 /* Exceptions for "PinkHouseWatchWidgets" folder in "PinkHouseWatchWidgets" target */,
+			);
+			path = PinkHouseWatchWidgets;
+			sourceTree = "<group>";
+		};
 		A2AE58752F19377500B4B6EB /* ItemManager */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
 			exceptions = (
@@ -169,6 +235,20 @@
 /* End PBXFileSystemSynchronizedRootGroup section */
 
 /* Begin PBXFrameworksBuildPhase section */
+		A27A0000000000000000000E /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		A27A0000000000000000000F /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		A2AE58702F19377500B4B6EB /* Frameworks */ = {
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
@@ -221,6 +301,14 @@
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
+		8CA3446330AB56DC00CC1BA3 /* Recovered References */ = {
+			isa = PBXGroup;
+			children = (
+				A27A0000000000000000001F /* ItemManager/Services/WatchWardrobeSnapshot.swift */,
+			);
+			name = "Recovered References";
+			sourceTree = "<group>";
+		};
 		A2AE586A2F19377400B4B6EB = {
 			isa = PBXGroup;
 			children = (
@@ -232,7 +320,10 @@
 				A2AE59C12F1EB85300B4B6EB /* Frameworks */,
 				A2AE58742F19377500B4B6EB /* Products */,
 				A2F14A312F44792000BA78C6 /* 少女心愿衣橱 */,
+				A27A00000000000000000005 /* PinkHouseWatch */,
+				A27A00000000000000000006 /* PinkHouseWatchWidgets */,
 				BC5D82BE6AA6114C408C7257 /* asserts */,
+				8CA3446330AB56DC00CC1BA3 /* Recovered References */,
 			);
 			sourceTree = "<group>";
 		};
@@ -245,6 +336,8 @@
 				A2AE58842F19377600B4B6EB /* ItemManagerTests.xctest */,
 				A2AE588E2F19377600B4B6EB /* ItemManagerUITests.xctest */,
 				A2AE59C02F1EB85300B4B6EB /* 少女心愿衣橱Extension.appex */,
+				A27A00000000000000000003 /* PinkHouseWatch.app */,
+				A27A00000000000000000004 /* PinkHouseWatchWidgets.appex */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -277,6 +370,48 @@
 /* End PBXGroup section */
 
 /* Begin PBXNativeTarget section */
+		A27A00000000000000000001 /* PinkHouseWatch */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = A27A00000000000000000018 /* Build configuration list for PBXNativeTarget "PinkHouseWatch" */;
+			buildPhases = (
+				A27A0000000000000000000A /* Sources */,
+				A27A0000000000000000000E /* Frameworks */,
+				A27A0000000000000000000C /* Resources */,
+				A27A00000000000000000011 /* Embed Foundation Extensions */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				A27A00000000000000000017 /* PBXTargetDependency */,
+			);
+			fileSystemSynchronizedGroups = (
+				A27A00000000000000000005 /* PinkHouseWatch */,
+			);
+			name = PinkHouseWatch;
+			productName = PinkHouseWatch;
+			productReference = A27A00000000000000000003 /* PinkHouseWatch.app */;
+			productType = "com.apple.product-type.application";
+		};
+		A27A00000000000000000002 /* PinkHouseWatchWidgets */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = A27A00000000000000000019 /* Build configuration list for PBXNativeTarget "PinkHouseWatchWidgets" */;
+			buildPhases = (
+				A27A0000000000000000000B /* Sources */,
+				A27A0000000000000000000F /* Frameworks */,
+				A27A0000000000000000000D /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			fileSystemSynchronizedGroups = (
+				A27A00000000000000000006 /* PinkHouseWatchWidgets */,
+			);
+			name = PinkHouseWatchWidgets;
+			productName = PinkHouseWatchWidgets;
+			productReference = A27A00000000000000000004 /* PinkHouseWatchWidgets.appex */;
+			productType = "com.apple.product-type.app-extension";
+		};
 		A2AE58722F19377500B4B6EB /* ItemManager */ = {
 			isa = PBXNativeTarget;
 			buildConfigurationList = A2AE58972F19377600B4B6EB /* Build configuration list for PBXNativeTarget "ItemManager" */;
@@ -286,11 +421,13 @@
 				A2AE58712F19377500B4B6EB /* Resources */,
 				B5D7E8F12D1A2B3C4E5F6078 /* Remove Duplicate Resources */,
 				A2AE59DB2F1EB85400B4B6EB /* Embed Foundation Extensions */,
+				A27A00000000000000000010 /* Embed Watch Content */,
 			);
 			buildRules = (
 			);
 			dependencies = (
 				A2AE59D52F1EB85400B4B6EB /* PBXTargetDependency */,
+				A27A00000000000000000016 /* PBXTargetDependency */,
 			);
 			fileSystemSynchronizedGroups = (
 				A2AE58752F19377500B4B6EB /* ItemManager */,
@@ -481,6 +618,8 @@
 				A2AE58832F19377600B4B6EB /* ItemManagerTests */,
 				A2AE588D2F19377600B4B6EB /* ItemManagerUITests */,
 				A2AE59BF2F1EB85300B4B6EB /* 少女心愿衣橱Extension */,
+				A27A00000000000000000001 /* PinkHouseWatch */,
+				A27A00000000000000000002 /* PinkHouseWatchWidgets */,
 				FA0B0000000000000000D002 /* PinkHouseOps */,
 				FA0B0000000000000000E002 /* PinkHouseOpsTests */,
 			);
@@ -488,6 +627,20 @@
 /* End PBXProject section */
 
 /* Begin PBXResourcesBuildPhase section */
+		A27A0000000000000000000C /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		A27A0000000000000000000D /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		A2AE58712F19377500B4B6EB /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
@@ -559,6 +712,22 @@
 /* End PBXShellScriptBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
+		A27A0000000000000000000A /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				A27A00000000000000000020 /* ItemManager/Services/WatchWardrobeSnapshot.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		A27A0000000000000000000B /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				A27A00000000000000000021 /* ItemManager/Services/WatchWardrobeSnapshot.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		A2AE586F2F19377500B4B6EB /* Sources */ = {
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
@@ -608,6 +777,16 @@
 /* End PBXSourcesBuildPhase section */
 
 /* Begin PBXTargetDependency section */
+		A27A00000000000000000016 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = A27A00000000000000000001 /* PinkHouseWatch */;
+			targetProxy = A27A00000000000000000014 /* PBXContainerItemProxy */;
+		};
+		A27A00000000000000000017 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = A27A00000000000000000002 /* PinkHouseWatchWidgets */;
+			targetProxy = A27A00000000000000000015 /* PBXContainerItemProxy */;
+		};
 		A2AE58862F19377600B4B6EB /* PBXTargetDependency */ = {
 			isa = PBXTargetDependency;
 			target = A2AE58722F19377500B4B6EB /* ItemManager */;
@@ -650,6 +829,134 @@
 /* End PBXVariantGroup section */
 
 /* Begin XCBuildConfiguration section */
+		A27A0000000000000000001A /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_ENTITLEMENTS = PinkHouseWatch/AppGroup.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 3;
+				DEVELOPMENT_TEAM = 833FJ74GS2;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = PinkHouseWatch/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = "Pink House";
+				INFOPLIST_KEY_WKApplication = YES;
+				INFOPLIST_KEY_WKCompanionAppBundleIdentifier = bugod2.ItemManager;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 5.4;
+				PRODUCT_BUNDLE_IDENTIFIER = bugod2.ItemManager.watchkitapp;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				REGISTER_APP_GROUPS = YES;
+				SDKROOT = watchos;
+				SKIP_INSTALL = YES;
+				SUPPORTED_PLATFORMS = "watchos watchsimulator";
+				SUPPORTS_MACCATALYST = NO;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 4;
+				WATCHOS_DEPLOYMENT_TARGET = 10.4;
+			};
+			name = Debug;
+		};
+		A27A0000000000000000001B /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_ENTITLEMENTS = PinkHouseWatch/AppGroup.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 3;
+				DEVELOPMENT_TEAM = 833FJ74GS2;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = PinkHouseWatch/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = "Pink House";
+				INFOPLIST_KEY_WKApplication = YES;
+				INFOPLIST_KEY_WKCompanionAppBundleIdentifier = bugod2.ItemManager;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 5.4;
+				PRODUCT_BUNDLE_IDENTIFIER = bugod2.ItemManager.watchkitapp;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				REGISTER_APP_GROUPS = YES;
+				SDKROOT = watchos;
+				SKIP_INSTALL = YES;
+				SUPPORTED_PLATFORMS = "watchos watchsimulator";
+				SUPPORTS_MACCATALYST = NO;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 4;
+				WATCHOS_DEPLOYMENT_TARGET = 10.4;
+			};
+			name = Release;
+		};
+		A27A0000000000000000001C /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_ENTITLEMENTS = PinkHouseWatch/AppGroup.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 3;
+				DEVELOPMENT_TEAM = 833FJ74GS2;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = PinkHouseWatchWidgets/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = "Pink House";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 5.4;
+				PRODUCT_BUNDLE_IDENTIFIER = bugod2.ItemManager.watchkitapp.Widget;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				REGISTER_APP_GROUPS = YES;
+				SDKROOT = watchos;
+				SKIP_INSTALL = YES;
+				SUPPORTED_PLATFORMS = "watchos watchsimulator";
+				SUPPORTS_MACCATALYST = NO;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 4;
+				WATCHOS_DEPLOYMENT_TARGET = 10.4;
+			};
+			name = Debug;
+		};
+		A27A0000000000000000001D /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_ENTITLEMENTS = PinkHouseWatch/AppGroup.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 3;
+				DEVELOPMENT_TEAM = 833FJ74GS2;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = PinkHouseWatchWidgets/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = "Pink House";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 5.4;
+				PRODUCT_BUNDLE_IDENTIFIER = bugod2.ItemManager.watchkitapp.Widget;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				REGISTER_APP_GROUPS = YES;
+				SDKROOT = watchos;
+				SKIP_INSTALL = YES;
+				SUPPORTED_PLATFORMS = "watchos watchsimulator";
+				SUPPORTS_MACCATALYST = NO;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 4;
+				WATCHOS_DEPLOYMENT_TARGET = 10.4;
+			};
+			name = Release;
+		};
 		A2AE58982F19377600B4B6EB /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
@@ -660,7 +967,7 @@
 				CODE_SIGN_ALLOW_ENTITLEMENTS_MODIFICATION = YES;
 				CODE_SIGN_ENTITLEMENTS = ItemManager/ItemManager.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 1;
+				CURRENT_PROJECT_VERSION = 3;
 				DEVELOPMENT_TEAM = 833FJ74GS2;
 				ENABLE_APP_SANDBOX = YES;
 				ENABLE_HARDENED_RUNTIME = YES;
@@ -722,7 +1029,7 @@
 				CODE_SIGN_ALLOW_ENTITLEMENTS_MODIFICATION = YES;
 				CODE_SIGN_ENTITLEMENTS = ItemManager/ItemManagerProduction.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 1;
+				CURRENT_PROJECT_VERSION = 3;
 				DEVELOPMENT_TEAM = 833FJ74GS2;
 				ENABLE_APP_SANDBOX = YES;
 				ENABLE_HARDENED_RUNTIME = YES;
@@ -999,7 +1306,7 @@
 				ASSETCATALOG_COMPILER_WIDGET_BACKGROUND_COLOR_NAME = WidgetBackground;
 				CODE_SIGN_ENTITLEMENTS = "少女心愿衣橱/少女心愿衣橱.entitlements";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 1;
+				CURRENT_PROJECT_VERSION = 3;
 				DEVELOPMENT_TEAM = 833FJ74GS2;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = "少女心愿衣橱/Info.plist";
@@ -1033,7 +1340,7 @@
 				ASSETCATALOG_COMPILER_WIDGET_BACKGROUND_COLOR_NAME = WidgetBackground;
 				CODE_SIGN_ENTITLEMENTS = "少女心愿衣橱/少女心愿衣橱.entitlements";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 1;
+				CURRENT_PROJECT_VERSION = 3;
 				DEVELOPMENT_TEAM = 833FJ74GS2;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = "少女心愿衣橱/Info.plist";
@@ -1169,6 +1476,24 @@
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
+		A27A00000000000000000018 /* Build configuration list for PBXNativeTarget "PinkHouseWatch" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				A27A0000000000000000001A /* Debug */,
+				A27A0000000000000000001B /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		A27A00000000000000000019 /* Build configuration list for PBXNativeTarget "PinkHouseWatchWidgets" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				A27A0000000000000000001C /* Debug */,
+				A27A0000000000000000001D /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
 		A2AE586E2F19377500B4B6EB /* Build configuration list for PBXProject "ItemManager" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (

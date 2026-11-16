@@ -73,10 +73,10 @@ class WidgetBackgroundManager {
         // Compress and write to shared container
         if let data = resizedImage.jpegData(compressionQuality: 0.6) {
             do {
-                try data.write(to: url)
+                try data.write(to: url, options: .atomic)
                 print("WidgetBackgroundManager: Image saved to \(url.path), size: \(data.count) bytes")
                 // Notify Widget to reload
-                WidgetCenter.shared.reloadAllTimelines()
+                WidgetCenter.shared.reloadTimelines(ofKind: WidgetDataManager.widgetKind)
             } catch {
                 print("WidgetBackgroundManager: Error saving image - \(error)")
             }
@@ -108,11 +108,11 @@ class WidgetBackgroundManager {
     }
     
     private func loadFromURL(_ url: URL) -> UIImage? {
-        guard let imageSource = CGImageSourceCreateWithURL(url as CFURL, nil) else {
+        guard let imageSource = CGImageSourceCreateWithURL(url as CFURL, [kCGImageSourceShouldCache: false] as CFDictionary) else {
             return nil
         }
         
-        let maxDimension: CGFloat = 800
+        let maxDimension = 720
         let options: [CFString: Any] = [
             kCGImageSourceCreateThumbnailFromImageAlways: true,
             kCGImageSourceCreateThumbnailWithTransform: true,
@@ -134,7 +134,7 @@ class WidgetBackgroundManager {
             if fileManager.fileExists(atPath: url.path) {
                 try fileManager.removeItem(at: url)
                 print("WidgetBackgroundManager: Image deleted for \(family.displayName).")
-                WidgetCenter.shared.reloadAllTimelines()
+                WidgetCenter.shared.reloadTimelines(ofKind: WidgetDataManager.widgetKind)
             }
         } catch {
             print("WidgetBackgroundManager: Error deleting image - \(error)")
@@ -177,7 +177,9 @@ private extension UIImage {
             newSize = CGSize(width: maxDimension * aspectRatio, height: maxDimension)
         }
         
-        let renderer = UIGraphicsImageRenderer(size: newSize)
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        let renderer = UIGraphicsImageRenderer(size: newSize, format: format)
         return renderer.image { _ in
             self.draw(in: CGRect(origin: .zero, size: newSize))
         }

@@ -16,14 +16,14 @@ struct ______Bundle: WidgetBundle {
 }
 
 struct ItemManagerWidget: Widget {
-    let kind: String = "_____"
+    let kind = WidgetDataManager.widgetKind
 
     var body: some WidgetConfiguration {
         AppIntentConfiguration(kind: kind, intent: ConfigurationAppIntent.self, provider: Provider()) { entry in
             WidgetEntryView(entry: entry)
         }
         .configurationDisplayName("少女心愿衣橱")
-        .description("展示您的衣橱统计与近期动态")
+        .description("抬眼查看衣橱统计、尾款日历与下次尾款。")
         .supportedFamilies([.systemSmall, .systemMedium, .systemLarge])
         .contentMarginsDisabled() // 允许背景充满
     }
