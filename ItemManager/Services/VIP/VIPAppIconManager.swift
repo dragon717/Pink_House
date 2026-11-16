@@ -35,19 +35,19 @@ final class VIPAppIconManager: ObservableObject {
     let availableIcons: [VIPAppIconOption] = [
         VIPAppIconOption(
             id: "primary",
-            displayName: "一柜春光",
-            subtitle: "把喜欢的衣裙，收进日常的春光里。",
-            previewAssetName: "vip_icon_preview_spring",
-            alternateIconName: nil,
-            badgeText: nil
-        ),
-        VIPAppIconOption(
-            id: "classic_wardrobe",
             displayName: "少女心愿立体",
             subtitle: "经典衣橱主视觉，甜美又有辨识度",
             previewAssetName: "vip_icon_preview_logo",
-            alternateIconName: "少女心愿logo",
+            alternateIconName: nil,
             badgeText: "经典"
+        ),
+        VIPAppIconOption(
+            id: "spring_wardrobe",
+            displayName: "一柜春光",
+            subtitle: "把喜欢的衣裙，收进日常的春光里。",
+            previewAssetName: "vip_icon_preview_spring",
+            alternateIconName: "SpringWardrobe",
+            badgeText: nil
         ),
         VIPAppIconOption(
             id: "pink_wish",
