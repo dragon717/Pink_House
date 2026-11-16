@@ -51,7 +51,7 @@ enum SortOption: String, CaseIterable, Identifiable, Hashable, Sendable {
 }
 
 // Helper view for Calendar Day Icon compatibility
-struct CalendarDayIcon: View {
+private struct CalendarDayIcon: View {
     let day: Int
     
     var body: some View {
@@ -68,7 +68,7 @@ struct CalendarDayIcon: View {
     }
 }
 
-enum WardrobeTopBarMetrics {
+private enum WardrobeTopBarMetrics {
     static let shellHorizontalPadding: CGFloat = 8
     static let shellVerticalPadding: CGFloat = 4
     static let segmentVisualHeight: CGFloat = 32
@@ -78,10 +78,6 @@ enum WardrobeTopBarMetrics {
     static let segmentCalendarIconSize: CGFloat = 15
     static let segmentCalendarFrame: CGFloat = 20
     static let segmentTextSize: CGFloat = 9
-    static let segmentItemHorizontalPadding: CGFloat = 8
-    static let segmentItemVerticalPadding: CGFloat = 4
-    // 时尚导航左右操作区的透明占位宽度；背景本身通过 fixedSize 贴合内部按钮组。
-    static let fashionSideGroupWidth: CGFloat = 98
 
     // 主题态经典导航左侧双标签专用尺寸：背景宽度稳定，避免右侧菜单组或系统 Menu 打开时挤占。
     static let classicSegmentShellWidth: CGFloat = 116
@@ -203,21 +199,6 @@ private final class WardrobeMenuFacetCache: ObservableObject {
         case .condition: return conditions
         case .accessories: return accessories
         }
-    }
-
-    var filterFacetSnapshot: WardrobeFilterFacetSnapshot {
-        WardrobeFilterFacetSnapshot(
-            tags: tagOptions.map { WardrobeFilterNamedOption(id: $0.id, name: $0.name) },
-            brands: brandOptions.map { WardrobeFilterNamedOption(id: $0.id, name: $0.name) },
-            types: types,
-            colors: colors,
-            sizes: sizes,
-            lengths: lengths,
-            conditions: conditions,
-            accessories: accessories,
-            tagNameByID: tagNameByID,
-            brandNameByID: brandNameByID
-        )
     }
 
     private func apply(_ snapshot: WardrobeMenuFacetSnapshot) {
@@ -444,13 +425,7 @@ struct HomeView: View {
     @FocusState private var isWardrobeSearchFocused: Bool
     @AppStorage("UserPreference_PreferredBrandID") private var preferredBrandID = ""
     @AppStorage("UserPreference_SortOption") private var sortOption: SortOption = .createdAtDesc
-    @AppStorage("UserPreference_WardrobeNavigationStyle") private var wardrobeNavigationStyle: WardrobeNavigationStyle = .classic
-    @AppStorage("UserPreference_FilterMode") private var filterMode: FilterMode = .classic
-    
-    private var effectiveWardrobeNavigationStyle: WardrobeNavigationStyle {
-        wardrobeNavigationStyle.resolvedForCurrentDevice
-    }
-    
+
     // Filter States
     @State private var selectedTagIDs: Set<UUID> = []
     @State private var selectedBrandIDs: Set<UUID> = []
@@ -475,7 +450,6 @@ struct HomeView: View {
     
     // For Wardrobe View
     @State private var wardrobeSearchText = ""
-    @State private var showingMultiDimensionalFilterSheet = false
     @State private var depositStatusFilter: DepositStatusFilter = .all
     @State private var depositSearchText = ""
     @State private var showingDepositNotificationSheet = false
@@ -751,7 +725,7 @@ struct HomeView: View {
                         wardrobeActions
                     }
                     .axisBehavior(.verticalPreferred)
-                } else if effectiveWardrobeNavigationStyle == .classic {
+                } else {
                     ToolbarItem(placement: .topBarLeading) {
                         HomeThemeSkinToolbarShell(
                             descriptor: themedTopBarSegmentDescriptor,
@@ -772,10 +746,6 @@ struct HomeView: View {
                             classicActionButtons
                         }
                     }
-                } else {
-                    ToolbarItem(placement: .principal) {
-                        fashionToolbar
-                    }
                 }
             }
             .toolbarBackground(.hidden, for: .navigationBar)
@@ -795,7 +765,6 @@ struct HomeView: View {
                 // 确保初始状态下搜索栏不显示
                 isSearchActive = false
                 hasLoadedDepositPlan = hasLoadedDepositPlan || selectedTab == .depositPlan
-                wardrobeNavigationStyle = WardrobeNavigationStyle.normalizeStoredPreference()
                 draftManager.refreshDraftPresence()
             }
             .sheet(isPresented: $showingAddSheet) {
@@ -1025,56 +994,6 @@ struct HomeView: View {
             : WardrobeTopBarMetrics.classicSegmentContentWidth
     }
     
-    private var fashionTabSwitcher: some View {
-        WardrobeFashionTabSwitcher(
-            selectedTab: $selectedTab,
-            monthIndicator: depositMonthIndicator,
-            themeSkinDescriptor: themedTopBarSegmentDescriptor
-        )
-    }
-
-    private var fashionToolbar: some View {
-        ZStack {
-            HStack {
-                fashionSideToolbarGroup(alignment: .leading) {
-                    fashionLeadingButtons
-                }
-
-                Spacer(minLength: 0)
-
-                fashionSideToolbarGroup(alignment: .trailing) {
-                    fashionTrailingButtons
-                }
-            }
-
-            HomeThemeSkinToolbarShell(
-                descriptor: themedTopBarSegmentDescriptor,
-                style: .segment,
-                horizontalPadding: WardrobeTopBarMetrics.shellHorizontalPadding,
-                verticalPadding: WardrobeTopBarMetrics.shellVerticalPadding
-            ) {
-                fashionTabSwitcher
-            }
-            .fixedSize(horizontal: true, vertical: false)
-        }
-        .frame(width: topBarContentWidth)
-    }
-
-    private func fashionSideToolbarGroup<Content: View>(
-        alignment: Alignment,
-        @ViewBuilder content: () -> Content
-    ) -> some View {
-        HomeThemeSkinToolbarShell(
-            descriptor: themedTopBarGroupDescriptor,
-            horizontalPadding: WardrobeTopBarMetrics.shellHorizontalPadding,
-            verticalPadding: WardrobeTopBarMetrics.shellVerticalPadding
-        ) {
-            content()
-        }
-        .fixedSize(horizontal: true, vertical: false)
-        .frame(width: WardrobeTopBarMetrics.fashionSideGroupWidth, alignment: alignment)
-    }
-
     private var topBarContentWidth: CGFloat {
         min(max(collectionWidth - 32, 0), 620)
     }
@@ -1205,7 +1124,6 @@ struct HomeView: View {
             showingBatchImportSheet ||
             showingAddSheet ||
             showingDepositNotificationSheet ||
-            showingMultiDimensionalFilterSheet ||
             (selectedClothing != nil) ||
             batchImportUnlockAlert != nil
     }
@@ -1247,45 +1165,6 @@ struct HomeView: View {
         addButton
     }
 
-    private var fashionLeadingButtons: some View {
-        HStack(spacing: 4) {
-            if selectedTab == .wardrobe && isSelectionMode {
-                doneEditButton
-            }
-
-            if selectedTab == .wardrobe && sortOption == .custom && isEditing {
-                doneSortButton
-            }
-
-            if !isInWardrobeEditMode {
-                sortButton
-                displayButton
-            }
-        }
-        .fixedSize(horizontal: true, vertical: false)
-    }
-
-    private var fashionTrailingButtons: some View {
-        HStack(spacing: 4) {
-            if !isInWardrobeEditMode {
-                filterButton
-            }
-
-            // 补款提醒（仅心愿尾款标签页，且非编辑模式）
-            if selectedTab == .depositPlan && !isInWardrobeEditMode {
-                notificationButton
-            }
-
-            moreMenuButton
-
-            // 仅在少女衣橱标签页显示创建按钮
-            if selectedTab == .wardrobe {
-                addButton
-            }
-        }
-        .fixedSize(horizontal: true, vertical: false)
-    }
-    
     private var doneEditButton: some View {
         Button {
             withAnimation {
@@ -1424,37 +1303,6 @@ struct HomeView: View {
         }
     }
     
-    private var filterButton: some View {
-        Group {
-            if filterMode == .multiDimensional {
-                // 多维筛选模式 - 使用Sheet
-                Button {
-                    _ = MenuPerfSignpost.menuOpen("wardrobe.multi_filter.sheet_open")
-                    showingMultiDimensionalFilterSheet = true
-                } label: {
-                    filterButtonLabel
-                }
-                .sheet(isPresented: $showingMultiDimensionalFilterSheet) {
-                    MultiDimensionalFilterSheet(
-                        facetSnapshot: menuFacetCache.filterFacetSnapshot,
-                        selectedTagIDs: $selectedTagIDs,
-                        selectedBrandIDs: $selectedBrandIDs,
-                        selectedTypes: $selectedTypes,
-                        selectedColors: $selectedColors,
-                        selectedSizes: $selectedSizes,
-                        selectedLengths: $selectedLengths,
-                        selectedConditions: $selectedConditions,
-                        selectedAccessories: $selectedAccessories,
-                        depositStatusFilter: $depositStatusFilter
-                    )
-                }
-            } else {
-                // 经典筛选模式 - 使用Menu
-                classicFilterMenu
-            }
-        }
-    }
-    
     // 筛选按钮标签
     private var filterButtonLabel: some View {
         HomeThemeSkinToolbarIconShell(descriptor: themedTopBarButtonDescriptor) {
@@ -1465,9 +1313,8 @@ struct HomeView: View {
         }
     }
     
-    // 经典筛选菜单
-    private var classicFilterMenu: some View {
-        // menu-perf: wardrobe classic filter menu
+    private var filterButton: some View {
+        // menu-perf: wardrobe filter menu
         Menu {
             let _ = MenuPerfSignpost.menuContent("wardrobe.filter")
 
@@ -2229,6 +2076,11 @@ struct HomeView: View {
 }
 
 extension HomeView {
+    private enum WardrobeMonthIndicator {
+        case current(Int)
+        case next(Int)
+    }
+
     private var depositMonthIndicator: WardrobeMonthIndicator? {
         let calendar = Calendar.current
         let now = Date()

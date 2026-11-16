@@ -37,18 +37,47 @@ nonisolated enum ShopCatalogWardrobeTitle {
         let tone = normalize(color)
 
         var parts: [String] = []
-        // 防重复：款式名里已经带上了系列名（如「雪国来信 JSK」属于「雪国来信」系列）
-        // 时不再前置，否则卡片会出现「雪国来信 雪国来信 JSK 夜空蓝」。
-        if let series, let design, design.contains(series) {
-            parts.append(design)
-        } else if let series {
+        // 系列和款式的录入空格可能不同，例如「蓟草之冠4.0」和「蓟草之冠 4.0 花瓣领外套」。
+        if let series, !containsSeries(series, in: design) {
             parts.append(series)
-            if let design { parts.append(design) }
-        } else if let design {
-            parts.append(design)
         }
-        if let tone { parts.append(tone) }
-        return parts.joined(separator: " ")
+        if let design { parts.append(design) }
+        if let tone {
+            let toneWords = tone.split(whereSeparator: \.isWhitespace)
+            let titleWords = parts.joined(separator: " ").split(whereSeparator: \.isWhitespace)
+            if !titleWords.suffix(toneWords.count).elementsEqual(toneWords) {
+                parts.append(tone)
+            }
+        }
+        return removingRepeatedPrefix(from: parts.joined(separator: " "))
+    }
+
+    /// 旧卡片可能已保存了两遍系列名。按空白分隔的边界比较，保留首段的原始写法。
+    static func removingRepeatedPrefix(from name: String) -> String {
+        var title = name
+        while true {
+            let words = title.split(whereSeparator: \.isWhitespace)
+            guard words.count > 1 else { return title }
+
+            var offsets = [0]
+            var characters: [Character] = []
+            for word in words {
+                characters.append(contentsOf: word)
+                offsets.append(characters.count)
+            }
+            let boundaries = Dictionary(uniqueKeysWithValues: zip(offsets, offsets.indices))
+
+            var duplicate: Range<String.Index>?
+            for middle in words.indices.dropFirst().reversed() {
+                let length = offsets[middle]
+                guard let end = boundaries[2 * length],
+                      characters[..<length].elementsEqual(characters[length..<(2 * length)]) else { continue }
+                duplicate = words[middle - 1].endIndex..<words[end - 1].endIndex
+                break
+            }
+            guard let duplicate else { return title }
+            title.removeSubrange(duplicate)
+        }
     }
 
     /// 由商品 + 所属系列名 + 用户选定色解析记录名（唯一入口，加购链路都走这里）
@@ -76,5 +105,19 @@ nonisolated enum ShopCatalogWardrobeTitle {
         guard let value else { return nil }
         let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
         return trimmed.isEmpty ? nil : trimmed
+    }
+
+    private static func containsSeries(_ series: String, in design: String?) -> Bool {
+        guard let design else { return false }
+        let compactSeries = series.filter { !$0.isWhitespace }
+        let compactDesign = design.filter { !$0.isWhitespace }
+        return compactDesign.contains(compactSeries)
+    }
+}
+
+extension Clothing {
+    var wardrobeTitle: String {
+        guard catalogProductID != nil else { return name }
+        return ShopCatalogWardrobeTitle.removingRepeatedPrefix(from: name)
     }
 }

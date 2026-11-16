@@ -291,6 +291,16 @@ nonisolated enum ShopCatalogWardrobeEntryPolicy {
         return candidates.first
     }
 
+    /// 同一批记录只能使用每件独立衣物都支持的方式，候选顺序沿用单件策略。
+    static func sharedEntryOptions(
+        _ optionsByProduct: [[ShopCatalogWardrobeEntryOption]]
+    ) -> [ShopCatalogWardrobeEntryOption] {
+        guard let first = optionsByProduct.first else { return [] }
+        return first.filter { option in
+            option != .wishlist && optionsByProduct.dropFirst().allSatisfy { $0.contains(option) }
+        }
+    }
+
     /// 加入方式 → 落库 `PriceMode`：多选确认页与详情页确认弹窗的**同一份映射**。
     static func priceMode(
         for option: ShopCatalogWardrobeEntryOption,

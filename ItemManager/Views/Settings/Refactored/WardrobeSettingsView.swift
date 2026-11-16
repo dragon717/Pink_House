@@ -3,9 +3,7 @@ import PhotosUI
 
 struct WardrobeSettingsView: View {
     @Environment(ThemeManager.self) private var themeManager
-    @Environment(\.colorScheme) private var colorScheme
     @ObservedObject private var themeSkinManager = ThemeSkinManager.shared
-    @ObservedObject private var visibilityManager = FieldVisibilityManager.shared
     
     // Privacy
     @AppStorage("privacyShowPrice") private var showPrice = true
@@ -18,47 +16,10 @@ struct WardrobeSettingsView: View {
     @State private var showingMissingOriginalAlert = false
     @State private var showingThemeBackgroundLockAlert = false
     
-    // Wardrobe Style
-    @AppStorage("UserPreference_WardrobeNavigationStyle") private var wardrobeNavigationStyle: WardrobeNavigationStyle = .classic
-    
-    // Filter Mode
-    @AppStorage("UserPreference_FilterMode") private var filterMode: FilterMode = .classic
-    
-    private var wardrobeNavigationStyleBinding: Binding<WardrobeNavigationStyle> {
-        Binding(
-            get: { wardrobeNavigationStyle.resolvedForCurrentDevice },
-            set: { wardrobeNavigationStyle = $0.resolvedForCurrentDevice }
-        )
-    }
-    
     var body: some View {
         @Bindable var theme = themeManager
         
         AdaptiveSettingsView(title: "梦幻衣橱") {
-            // MARK: - 界面样式
-            AdaptiveSection(header: "界面样式") {
-                Picker("选择样式", selection: wardrobeNavigationStyleBinding) {
-                    ForEach(WardrobeNavigationStyle.availableStylesForCurrentDevice) { style in
-                        Text(style.displayName).tag(style)
-                    }
-                }
-                .pickerStyle(.segmented)
-                .adaptiveRow(showDivider: false)
-                .captureGuideTarget(.wardrobeInterfaceStyleSection)
-            }
-            
-            // MARK: - 筛选模式
-            AdaptiveSection(header: "筛选模式", footer: "经典筛选使用下拉菜单；多维筛选使用半屏Sheet，支持多选和更直观的操作。") {
-                Picker("筛选模式", selection: $filterMode) {
-                    ForEach(FilterMode.allCases) { mode in
-                        Text(mode.displayName).tag(mode)
-                    }
-                }
-                .pickerStyle(.segmented)
-                .adaptiveRow(showDivider: false)
-                .captureGuideTarget(.wardrobeFilterModeSection)
-            }
-            
             // MARK: - 外观个性化
             appAppearanceSection(theme: theme)
             
@@ -103,7 +64,6 @@ struct WardrobeSettingsView: View {
             }
         }
         .onAppear {
-            wardrobeNavigationStyle = WardrobeNavigationStyle.normalizeStoredPreference()
             enforceThemeBackgroundHarmonyIfNeeded()
             NotificationCenter.default.post(name: .wardrobeSettingsOpened, object: nil)
         }

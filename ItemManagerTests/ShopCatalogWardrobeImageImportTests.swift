@@ -25,6 +25,32 @@ final class ShopCatalogWardrobeImageImportTests: XCTestCase {
         ShopCatalogStorage.restoreDefaultForTesting()
     }
 
+    func testViewerDownsamplesLargeImageAndKeepsOriginalForSaving() async throws {
+        let size = CGSize(width: 3200, height: 2400)
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        let png = UIGraphicsImageRenderer(size: size, format: format).pngData { context in
+            UIColor.systemRed.setFill()
+            context.fill(CGRect(origin: .zero, size: size))
+        }
+        let name = "viewer-large.png"
+        try png.write(to: ShopCatalogImageStore.directory.appendingPathComponent(name))
+        let source = ShopCatalogImageSource.resolve("local:" + name, asset: { _ in nil })
+        let media = ShopCatalogMediaStore()
+
+        let preview = try await ShopCatalogImageLoader.load(
+            source, mediaStore: media, session: .shared, fitting: CGSize(width: 600, height: 900))
+        XCTAssertEqual(preview.cgImage?.width, 600)
+        XCTAssertEqual(preview.cgImage?.height, 450)
+        let zoomed = try await ShopCatalogImageLoader.load(
+            source, mediaStore: media, session: .shared, fitting: CGSize(width: 1800, height: 2700))
+        XCTAssertEqual(zoomed.cgImage?.width, 1800)
+        XCTAssertEqual(zoomed.cgImage?.height, 1350)
+        let original = try await ShopCatalogImageLoader.load(source, mediaStore: media, session: .shared)
+        XCTAssertEqual(original.cgImage?.width, 3200)
+        XCTAssertEqual(original.cgImage?.height, 2400)
+    }
+
     func testCanonicalMediaSurvivesCatalogAndDownloadCacheRemoval() async throws {
         let bytes = imageData()
         let key = ShopCatalogSyncProtocol.sha256Hex(bytes)

@@ -20,12 +20,11 @@ struct ShopCatalogSeriesMenuView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(ThemeManager.self) private var themeManager
 
-    /// 勾选的单品（整批保存成功后移除本次已保存的商品）
-    @State private var checked: Set<String> = []
-    /// 各单品当前选中的配色（规格图文绑定 + 记录规格）
+    @State private var checked: Set<ShopCatalogWardrobeColorChoice> = []
+    @State private var expandedColorCardID: String?
+    /// 当前预览的配色独立于入橱勾选。
     @State private var selectedColor: [String: String] = [:]
-    /// 各单品当前选中的尺码（来自尺码表行标签，回退规格尺码）
-    @State private var selectedSize: [String: String] = [:]
+    @State private var selectedSize: [ShopCatalogWardrobeColorChoice: String] = [:]
     /// 合并卡片内当前激活的单品（cardKey → productID）
     @State private var activeProductByCard: [String: String] = [:]
     /// 用户自选的加购价格口径（预约结束后双价并存的卡片可改；缺省走阶段默认）
@@ -46,7 +45,6 @@ struct ShopCatalogSeriesMenuView: View {
                     .ignoresSafeArea()
                 ScrollView(.vertical, showsIndicators: false) {
                     VStack(alignment: .leading, spacing: 18) {
-                        headerCard
                         if let series {
                             ShopCatalogSeriesScheduleDisclosure(series: series,
                                 anchor: products.compactMap { store.priceArchive(forProduct: $0.id).reservation?.endAt }.min())
@@ -73,16 +71,10 @@ struct ShopCatalogSeriesMenuView: View {
             .sheet(isPresented: $showsMerge) {
                 NavigationStack {
                     ShopCatalogWardrobeMergeView(
-                        selectedProductIDs: products.filter { checked.contains($0.id) }.map(\.id),
-                        priceChoices: checked.reduce(into: [:]) { dict, id in
-                            if let p = store.product(id: id) { dict[id] = effectiveChoice(for: p) }
-                        },
-                        colorByProduct: checked.reduce(into: [:]) { dict, id in
-                            if let p = store.product(id: id) { dict[id] = selectionColor(for: p) }
-                        },
-                        sizeByProduct: checked.reduce(into: [:]) { dict, id in
-                            if let p = store.product(id: id) { dict[id] = effectiveSize(for: p) }
-                        },
+                        selectedProductIDs: checkedProducts.map(\.id),
+                        priceChoices: checkedPriceChoices,
+                        colorChoices: checkedChoices,
+                        sizeByColorChoice: checkedSizes,
                         store: store
                     ) { _ in
                         checked = []
@@ -93,18 +85,13 @@ struct ShopCatalogSeriesMenuView: View {
             .sheet(item: $individualAddition) { addition in
                 ShopCatalogWardrobeIndividualAdditionView(
                     addition: addition,
-                    priceChoices: Dictionary(uniqueKeysWithValues: checkedProducts.map {
-                        ($0.id, effectiveChoice(for: $0))
-                    }),
-                    colorByProduct: checkedProducts.reduce(into: [:]) {
-                        $0[$1.id] = selectionColor(for: $1)
-                    },
-                    sizeByProduct: checkedProducts.reduce(into: [:]) {
-                        $0[$1.id] = effectiveSize(for: $1)
-                    },
-                    store: store
+                    store: store,
+                    priceChoices: checkedPriceChoices,
+                    colorChoices: checkedChoices,
+                    sizeByColorChoice: checkedSizes
                 ) { productIDs in
-                    checked.subtract(productIDs)
+                    let savedIDs = Set(productIDs)
+                    checked = checked.filter { !savedIDs.contains($0.productID) }
                 }
                 .presentationDetents([.large])
             }
@@ -114,24 +101,6 @@ struct ShopCatalogSeriesMenuView: View {
             }
 
         }
-    }
-
-    // MARK: 页头（系列主视觉 + 汇总）
-
-    private var headerCard: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text("点菜式选购".appLocalized)
-                .font(.system(size: 13, weight: .semibold))
-                .foregroundStyle(themeManager.secondaryTextColor)
-            Text("同款不同色合并为一张卡片；点颜色 / 尺码选择规格，双价并存可自选现货 / 预约价加入")
-                .font(.caption)
-                .foregroundStyle(themeManager.tertiaryTextColor)
-            Text("勾选后可一键分别加入衣橱，或合并加入少女衣橱".appLocalized)
-                .font(.caption)
-                .foregroundStyle(themeManager.tertiaryTextColor)
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.horizontal, 4)
     }
 
     // MARK: 合并卡片分组（同款不同色 → 一张卡）
@@ -206,17 +175,13 @@ struct ShopCatalogSeriesMenuView: View {
         }
     }
 
-    /// 加购记录的颜色：合并卡片走颜色词标签；未合并单品沿用规格选择。
-    /// 颜色取值统一口径 —— 这个值会写进心愿/衣橱记录，必须是真颜色，
-    /// 不能拿「整名兜底」充数。
-    private func selectionColor(for product: CatalogProduct) -> String? {
-        let group = cardGroups(in: products).first { $0.products.contains { $0.id == product.id } }
-        if let group, group.products.count > 1 {
-            return ShopCatalogColorPresentation.label(
-                explicitColors: store.colors(forProduct: product.id),
-                name: product.name)
-        }
-        return selectedColor[product.id] ?? store.colors(forProduct: product.id).first
+    private func colorChoices(for product: CatalogProduct) -> [ShopCatalogWardrobeColorChoice] {
+        ShopCatalogWardrobeColorChoice.options(for: product, colors: store.colors(forProduct: product.id))
+    }
+
+    private func previewChoice(for product: CatalogProduct) -> ShopCatalogWardrobeColorChoice {
+        let choices = colorChoices(for: product)
+        return choices.first { $0.color == selectedColor[product.id] } ?? choices[0]
     }
 
     // MARK: 尺码选择（V1.4：选择区补充尺码维度）
@@ -231,9 +196,9 @@ struct ShopCatalogSeriesMenuView: View {
     }
 
     /// 实际生效的尺码：用户已选优先，否则取第一个可选尺码
-    private func effectiveSize(for product: CatalogProduct) -> String? {
+    private func effectiveSize(for product: CatalogProduct, choice: ShopCatalogWardrobeColorChoice) -> String? {
         let options = sizeOptions(for: product)
-        if let chosen = selectedSize[product.id], options.contains(chosen) { return chosen }
+        if let chosen = selectedSize[choice], options.contains(chosen) { return chosen }
         return options.first
     }
 
@@ -263,64 +228,78 @@ struct ShopCatalogSeriesMenuView: View {
     @ViewBuilder
     private func menuItemRow(_ group: CardGroup) -> some View {
         if let p = activeProduct(of: group) {
-            let colorCount = group.products.count
-            HStack(alignment: .top, spacing: 12) {
-                Button {
-                    // 黑屏根因修复（2026-09-24）：无图商品的 references 为空数组，
-                    // 查看器会渲染成纯黑 +「1 / 0」——无图时不再打开大图预览
-                    //（缩略图本身已是占位图，无图可放大）
-                    if !viewerReferences(for: p).isEmpty {
-                        viewerProduct = p
-                    }
-                } label: {
-                    ShopCatalogAssetImage(reference: imageReference(for: p))
-                        .aspectRatio(3 / 4, contentMode: .fill)
-                        .frame(width: 96)
-                        .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+            let choices = group.products.flatMap { colorChoices(for: $0) }
+            VStack(alignment: .leading, spacing: 10) {
+                productRow(group, product: p, choices: choices)
+                if expandedColorCardID == group.id, choices.count > 1 {
+                    colorSelectionPanel(group, choices: choices)
                 }
-                .buttonStyle(.plain)
-                .accessibilityLabel("查看大图")
-
-                VStack(alignment: .leading, spacing: 6) {
-                    NavigationLink {
-                        ShopCatalogProductView(productID: p.id, store: store)
-                    } label: {
-                        HStack(spacing: 4) {
-                            // 标题 = 款式名（与商品详情页同一句话；内外一致口径 2026-09-23）。
-                            // 之前「多色走款名 / 单色走整名」正是内外不一致的根源。
-                            if let title = ShopCatalogTitleResolver.title(products: group.products) {
-                                ShopCatalogProductTitleLabel(
-                                    title: title,
-                                    textColor: themeManager.primaryTextColor,
-                                    annotationColor: themeManager.tertiaryTextColor,
-                                    lineLimit: 2)
-                            } else {
-                                Text(p.name)
-                                    .font(.system(size: 14, weight: .medium))
-                                    .foregroundStyle(themeManager.primaryTextColor)
-                            }
-                            Image(systemName: "chevron.right")
-                                .font(.system(size: 10, weight: .semibold))
-                                .foregroundStyle(themeManager.tertiaryTextColor)
-                        }
-                    }
-                    .buttonStyle(.plain)
-
-                    priceLine(p)
-                    if colorCount > 1 {
-                        colorChips(group, active: p)
-                    } else {
-                        colorSpec(p)
-                    }
-                    sizeChips(p)
-                }
-
-                Spacer(minLength: 0)
-
-                checkCircle(p)
             }
             .padding(10)
             .themeSkinSectionCard(cornerRadius: 14)
+        }
+    }
+
+    private func productRow(_ group: CardGroup, product p: CatalogProduct,
+                            choices: [ShopCatalogWardrobeColorChoice]) -> some View {
+        HStack(alignment: .top, spacing: 12) {
+            Button {
+                // 黑屏根因修复（2026-09-24）：无图商品的 references 为空数组，
+                // 查看器会渲染成纯黑 +「1 / 0」——无图时不再打开大图预览
+                //（缩略图本身已是占位图，无图可放大）
+                if !viewerReferences(for: p).isEmpty {
+                    viewerProduct = p
+                }
+            } label: {
+                ShopCatalogAssetImage(reference: imageReference(for: p))
+                    .aspectRatio(3 / 4, contentMode: .fill)
+                    .frame(width: 96)
+                    .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("查看大图")
+
+            VStack(alignment: .leading, spacing: 6) {
+                NavigationLink {
+                    ShopCatalogProductView(productID: p.id, store: store)
+                } label: {
+                    HStack(spacing: 4) {
+                        // 标题 = 款式名（与商品详情页同一句话；内外一致口径 2026-09-23）。
+                        // 之前「多色走款名 / 单色走整名」正是内外不一致的根源。
+                        if let title = ShopCatalogTitleResolver.title(products: group.products) {
+                            ShopCatalogProductTitleLabel(
+                                title: title,
+                                textColor: themeManager.primaryTextColor,
+                                annotationColor: themeManager.tertiaryTextColor,
+                                lineLimit: 2)
+                        } else {
+                            Text(p.name)
+                                .font(.system(size: 14, weight: .medium))
+                                .foregroundStyle(themeManager.primaryTextColor)
+                        }
+                        Image(systemName: "chevron.right")
+                            .font(.system(size: 10, weight: .semibold))
+                            .foregroundStyle(themeManager.tertiaryTextColor)
+                    }
+                }
+                .buttonStyle(.plain)
+
+                priceLine(p)
+                if choices.count > 1 {
+                    colorChips(group, choices: choices, preview: previewChoice(for: p))
+                } else if let color = choices.first?.color {
+                    ShopCatalogColorChip(label: color, unselectedColor: themeManager.secondaryTextColor)
+                }
+                sizeChips(p)
+            }
+
+            Spacer(minLength: 0)
+
+            if choices.count > 1 {
+                colorSelectionButton(group, choices: choices)
+            } else if let choice = choices.first {
+                checkCircle(choice)
+            }
         }
     }
 
@@ -332,7 +311,8 @@ struct ShopCatalogSeriesMenuView: View {
     private func sizeChips(_ p: CatalogProduct) -> some View {
         let options = sizeOptions(for: p)
         if !options.isEmpty {
-            let selected = effectiveSize(for: p)
+            let choice = previewChoice(for: p)
+            let selected = effectiveSize(for: p, choice: choice)
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 6) {
                     Text("尺码".appLocalized)
@@ -341,7 +321,7 @@ struct ShopCatalogSeriesMenuView: View {
                     ForEach(options, id: \.self) { size in
                         let isSelected = size == selected
                         Button {
-                            selectedSize[p.id] = size
+                            selectedSize[choice] = size
                         } label: {
                             Text(size.appLocalized)
                                 .font(.system(size: 11, weight: isSelected ? .semibold : .regular))
@@ -433,48 +413,24 @@ struct ShopCatalogSeriesMenuView: View {
         .buttonStyle(.plain)
     }
 
-    /// 颜色呈现（颜色「单独呈现」的唯一入口，2026-09-23）：
-    ///   · 多个显式规格色 → 可切换 chips（图文绑定，选中换本行照片）；
-    ///   · 单一颜色（含只写在商品名里的颜色词）→ **只呈现**该颜色。
-    ///     标题已经不带颜色了，这里必须补上，否则用户在这个商品上再也看不到颜色。
-    @ViewBuilder
-    private func colorSpec(_ p: CatalogProduct) -> some View {
-        let colors = store.colors(forProduct: p.id)
-        if colors.count > 1 {
-            specChips(p)
-        } else if let label = ShopCatalogColorPresentation.label(explicitColors: colors,
-                                                                name: p.name) {
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 6) {
-                    Text("配色".appLocalized)
-                        .font(.system(size: 10))
-                        .foregroundStyle(themeManager.tertiaryTextColor)
-                    ShopCatalogColorChip(label: label,
-                                         unselectedColor: themeManager.secondaryTextColor)
-                }
-            }
-        }
-    }
-
-    /// 合并卡片的颜色 chips：切换激活单品（同款不同色）
-    private func colorChips(_ group: CardGroup, active p: CatalogProduct) -> some View {
+    private func colorChips(_ group: CardGroup, choices: [ShopCatalogWardrobeColorChoice],
+                            preview: ShopCatalogWardrobeColorChoice) -> some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 6) {
-                ForEach(group.products) { product in
-                    let isActive = product.id == p.id
-                    // 颜色取值统一口径；真的没有颜色线索时才退回整名（chips 不能空着）
-                    let label = ShopCatalogColorPresentation.label(
-                        explicitColors: store.colors(forProduct: product.id),
-                        name: product.name) ?? product.name
+                ForEach(choices, id: \.self) { choice in
                     Button {
-                        activeProductByCard[group.id] = product.id
-                        // 命中同名规格色时同步规格图文绑定（切换行内照片）
-                        if store.colors(forProduct: product.id).contains(label) {
-                            selectedColor[product.id] = label
-                        }
+                        activeProductByCard[group.id] = choice.productID
+                        selectedColor[choice.productID] = choice.color
                     } label: {
-                        ShopCatalogColorChip(label: label, isSelected: isActive,
-                                             unselectedColor: themeManager.secondaryTextColor)
+                        HStack(spacing: 2) {
+                            if checked.contains(choice) {
+                                Image(systemName: "checkmark")
+                                    .font(.caption2)
+                                    .foregroundStyle(themeManager.accentTextColor)
+                            }
+                            ShopCatalogColorChip(label: colorLabel(for: choice), isSelected: choice == preview,
+                                                 unselectedColor: themeManager.secondaryTextColor)
+                        }
                     }
                     .buttonStyle(.plain)
                 }
@@ -482,32 +438,14 @@ struct ShopCatalogSeriesMenuView: View {
         }
     }
 
-    /// 规格选择（图文绑定，未合并单品）：多个配色时选中即切换本行照片为该规格绑定图
-    @ViewBuilder
-    private func specChips(_ p: CatalogProduct) -> some View {
-        let colors = store.colors(forProduct: p.id)
-        if colors.count > 1 {
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 6) {
-                    ForEach(colors, id: \.self) { color in
-                        let isSelected = (selectedColor[p.id] ?? colors.first) == color
-                        Button {
-                            selectedColor[p.id] = color
-                        } label: {
-                            ShopCatalogColorChip(label: color, isSelected: isSelected,
-                                                 unselectedColor: themeManager.secondaryTextColor)
-                        }
-                        .buttonStyle(.plain)
-                    }
-                }
-            }
-        }
+    private func colorLabel(for choice: ShopCatalogWardrobeColorChoice) -> String {
+        choice.color ?? store.product(id: choice.productID)?.name ?? ""
     }
 
     /// 规格图文绑定：选中配色 → 该规格绑定的照片；未绑定/未选 → 商品首图
     private func imageReference(for p: CatalogProduct) -> String? {
         let variants = store.variants(forProduct: p.id)
-        if let color = selectedColor[p.id] ?? store.colors(forProduct: p.id).first,
+        if let color = previewChoice(for: p).color,
            let bound = variants.first(where: { $0.color == color })?.imageAssetID {
             return store.asset(id: bound)?.originalURL ?? bound
         }
@@ -529,20 +467,108 @@ struct ShopCatalogSeriesMenuView: View {
 
     // MARK: 勾选与底部操作条
 
-    private func checkCircle(_ p: CatalogProduct) -> some View {
-        Button {
-            if checked.contains(p.id) {
-                checked.remove(p.id)
+    private func colorSelectionButton(_ group: CardGroup, choices: [ShopCatalogWardrobeColorChoice]) -> some View {
+        let selectedCount = choices.count(where: checked.contains)
+        let isExpanded = expandedColorCardID == group.id
+        return Button {
+            withAnimation(.easeInOut(duration: 0.18)) {
+                expandedColorCardID = isExpanded ? nil : group.id
+            }
+        } label: {
+            HStack(spacing: 4) {
+                Text(selectedCount > 0 ? "\(selectedCount)/\(choices.count)" : "配色".appLocalized)
+                    .font(.caption.weight(.semibold))
+                    .monospacedDigit()
+                Image(systemName: isExpanded ? "chevron.up" : "chevron.down")
+                    .font(.system(size: 8, weight: .semibold))
+            }
+            .padding(.horizontal, 8)
+            .padding(.vertical, 6)
+            .background(themeManager.accentTextColor.opacity(selectedCount > 0 ? 0.17 : 0.08), in: Capsule())
+            .frame(minWidth: 44, minHeight: 44)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .foregroundStyle(themeManager.accentTextColor)
+        .accessibilityLabel("配色".appLocalized)
+        .accessibilityValue("\(selectedCount)/\(choices.count)")
+        .accessibilityIdentifier("catalog.wardrobe.colors")
+    }
+
+    private func colorSelectionPanel(_ group: CardGroup, choices: [ShopCatalogWardrobeColorChoice]) -> some View {
+        let selectedCount = choices.count(where: checked.contains)
+        let allSelected = selectedCount == choices.count
+        return VStack(alignment: .leading, spacing: 6) {
+            HStack {
+                Text("配色".appLocalized)
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(themeManager.primaryTextColor)
+                Spacer()
+                Button {
+                    if allSelected { checked.subtract(choices) } else { checked.formUnion(choices) }
+                } label: {
+                    Text((allSelected ? "取消全选" : "全选").appLocalized)
+                        .font(.subheadline.weight(.medium))
+                        .frame(minHeight: 44)
+                }
+                .buttonStyle(.plain)
+                .foregroundStyle(themeManager.accentTextColor)
+            }
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 96), spacing: 8)], spacing: 8) {
+                ForEach(choices, id: \.self) { choice in
+                    let isSelected = checked.contains(choice)
+                    Button {
+                        if isSelected {
+                            checked.remove(choice)
+                        } else {
+                            checked.insert(choice)
+                            activeProductByCard[group.id] = choice.productID
+                            selectedColor[choice.productID] = choice.color
+                        }
+                    } label: {
+                        HStack(spacing: 5) {
+                            Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
+                                .foregroundStyle(themeManager.accentTextColor)
+                                .accessibilityHidden(true)
+                            Text(colorLabel(for: choice).appLocalized)
+                                .foregroundStyle(themeManager.primaryTextColor)
+                        }
+                        .font(.subheadline.weight(isSelected ? .semibold : .regular))
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 4)
+                        .frame(maxWidth: .infinity, minHeight: 44)
+                        .background(themeManager.accentTextColor.opacity(isSelected ? 0.16 : 0.04),
+                                    in: RoundedRectangle(cornerRadius: 10))
+                        .overlay {
+                            RoundedRectangle(cornerRadius: 10)
+                                .strokeBorder(themeManager.accentTextColor.opacity(isSelected ? 0.55 : 0.2))
+                        }
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityAddTraits(isSelected ? .isSelected : [])
+                }
+            }
+        }
+        .padding(.horizontal, 8)
+        .padding(.bottom, 8)
+    }
+
+    private func checkCircle(_ choice: ShopCatalogWardrobeColorChoice) -> some View {
+        let isChecked = checked.contains(choice)
+        return Button {
+            if isChecked {
+                checked.remove(choice)
             } else {
-                checked.insert(p.id)
+                checked.insert(choice)
             }
         } label: {
             ZStack {
                 Circle()
-                    .fill(checked.contains(p.id) ? Color.pink : Color.white.opacity(0.85))
+                    .fill(isChecked ? Color.pink : Color.white.opacity(0.85))
                     .frame(width: 28, height: 28)
                     .shadow(color: .black.opacity(0.12), radius: 2, y: 1)
-                if checked.contains(p.id) {
+                if isChecked {
                     Image(systemName: "checkmark")
                         .font(.system(size: 13, weight: .bold))
                         .foregroundStyle(.white)
@@ -550,17 +576,21 @@ struct ShopCatalogSeriesMenuView: View {
             }
         }
         .buttonStyle(.plain)
+        .accessibilityLabel(colorLabel(for: choice).appLocalized)
+        .accessibilityAddTraits(isChecked ? .isSelected : [])
         .padding(.top, 2)
     }
 
     private var selectionBar: some View {
-        VStack(spacing: 10) {
+        let choices = checkedChoices
+        let canMerge = canMergeCheckedChoices
+        return VStack(spacing: 10) {
             HStack {
-                Text("已选 \(checked.count) 件")
+                Text("已选 \(choices.count) 件")
                     .font(.system(size: 14, weight: .medium))
                     .foregroundStyle(themeManager.primaryTextColor)
                 Spacer()
-                if !checked.isEmpty {
+                if !choices.isEmpty {
                     Text("合计约 \(ShopCatalogFormat.price(checkedTotal))")
                         .font(.caption)
                         .foregroundStyle(themeManager.secondaryTextColor)
@@ -571,27 +601,28 @@ struct ShopCatalogSeriesMenuView: View {
                     guard !checkedProducts.isEmpty else { return }
                     individualAddition = .init(productIDs: checkedProducts.map(\.id))
                 } label: {
-                    Text("逐件加入".appLocalized)
+                    Text("加入衣橱".appLocalized)
                         .font(.system(size: 14, weight: .semibold))
-                        .foregroundStyle(themeManager.accentTextColor)
+                        .foregroundStyle(.white)
                         .frame(maxWidth: .infinity, minHeight: 44)
-                        .background(Capsule().fill(themeManager.accentTextColor.opacity(0.12)))
+                        .background(Capsule().fill(choices.isEmpty ? Color.gray.opacity(0.5) : Color.pink))
                 }
                 .accessibilityIdentifier("catalog.wardrobe.individual")
                 Button {
-                    guard !checked.isEmpty else { return }
+                    guard canMergeCheckedChoices else { return }
                     showsMerge = true
                 } label: {
                     Text("合并加入".appLocalized)
                         .font(.system(size: 14, weight: .semibold))
-                        .foregroundStyle(.white)
+                        .foregroundStyle(canMerge ? themeManager.accentTextColor : themeManager.tertiaryTextColor)
                         .frame(maxWidth: .infinity, minHeight: 44)
-                        .background(Capsule().fill(checked.isEmpty ? Color.gray.opacity(0.5) : Color.pink))
+                        .background(Capsule().fill(themeManager.accentTextColor.opacity(0.12)))
                 }
+                .disabled(!canMerge)
                 .accessibilityIdentifier("catalog.wardrobe.merge")
             }
             .buttonStyle(.plain)
-            .disabled(checked.isEmpty)
+            .disabled(choices.isEmpty)
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 12)
@@ -599,13 +630,40 @@ struct ShopCatalogSeriesMenuView: View {
     }
 
     private var checkedProducts: [CatalogProduct] {
-        products.filter { checked.contains($0.id) }
+        let ids = Set(checkedChoices.map(\.productID))
+        return products.filter { ids.contains($0.id) }
+    }
+
+    private var checkedChoices: [ShopCatalogWardrobeColorChoice] {
+        let ids = Set(checked.map(\.productID))
+        return products.filter { ids.contains($0.id) }
+            .flatMap { colorChoices(for: $0) }
+            .filter(checked.contains)
+    }
+
+    private var checkedPriceChoices: [String: ShopCatalogCardPriceChoice] {
+        Dictionary(uniqueKeysWithValues: checkedProducts.map { ($0.id, effectiveChoice(for: $0)) })
+    }
+
+    private var checkedSizes: [ShopCatalogWardrobeColorChoice: String] {
+        checkedChoices.reduce(into: [:]) { sizes, choice in
+            if let product = store.product(id: choice.productID) {
+                sizes[choice] = effectiveSize(for: product, choice: choice)
+            }
+        }
+    }
+
+    private var canMergeCheckedChoices: Bool {
+        let groups = Dictionary(grouping: checkedChoices, by: \.productID)
+        return !groups.isEmpty && checkedProducts.allSatisfy {
+            ShopCatalogWardrobeCategory.isPrimary($0.category) || (groups[$0.id]?.count ?? 0) <= 1
+        }
     }
 
     /// 勾选合计（按生效价格口径：现货价 / 预约价；缺价计 0）
     private var checkedTotal: Decimal {
-        checked.reduce(Decimal(0)) { total, id in
-            guard let p = store.product(id: id) else { return total }
+        checkedChoices.reduce(Decimal(0)) { total, choice in
+            guard let p = store.product(id: choice.productID) else { return total }
             return total + (displayPrice(for: p) ?? 0)
         }
     }

@@ -115,8 +115,16 @@ struct ShopCatalogProductView: View {
             ShopCatalogImageViewer(references: viewerReferences, startIndex: viewerIndex)
         }
         .sheet(isPresented: $showsMergeSheet) {
-            ShopCatalogSingleInsertSheet(productID: productID, store: store)
-                .presentationDetents([.medium, .large])
+            let choices = wardrobeColorChoices
+            let hasMultipleColors = choices.count > 1
+            NavigationStack {
+                ShopCatalogWardrobeMergeView(
+                    selectedProductIDs: hasMultipleColors ? wardrobeProducts.map(\.id) : [productID],
+                    colorChoices: choices, allowsColorSelection: hasMultipleColors,
+                    store: store, saveIndividually: hasMultipleColors, onFinished: { _ in }
+                )
+            }
+            .presentationDetents(hasMultipleColors ? [.large] : [.medium, .large])
         }
     }
 
@@ -129,6 +137,16 @@ struct ShopCatalogProductView: View {
         guard let product else { return [] }
         return ShopCatalogDesignPalette.sameDesignProducts(of: product,
                                                           among: store.catalog?.products ?? [])
+    }
+
+    private var wardrobeProducts: [CatalogProduct] {
+        [product].compactMap { $0 } + sameDesignSiblings
+    }
+
+    private var wardrobeColorChoices: [ShopCatalogWardrobeColorChoice] {
+        wardrobeProducts.flatMap {
+            ShopCatalogWardrobeColorChoice.options(for: $0, colors: store.colors(forProduct: $0.id))
+        }
     }
 
     /// 标题（内外一致口径，2026-09-23）：**标题 = 款式名**，颜色不参与标题文字；
@@ -671,7 +689,8 @@ struct ShopCatalogProductView: View {
         // 不让用户点进一个必然「没有价格可记」的弹窗。
         let needsReservationPrice = option == .depositPaid || option == .fullPaid
         let needsStockPrice = option == .fullStockPaid
-        if (needsReservationPrice && !hasReservationPrice) || (needsStockPrice && !hasStockPrice) {
+        if wardrobeColorChoices.count > 1
+            || (needsReservationPrice && !hasReservationPrice) || (needsStockPrice && !hasStockPrice) {
             showsMergeSheet = true
             return
         }
@@ -1084,19 +1103,6 @@ enum ShopCatalogPurchasePhase: Equatable {
     }
 }
 
-// MARK: - 单件加入衣橱确认（复用多选确认页的版式，§12/§19-21）
-
-struct ShopCatalogSingleInsertSheet: View {
-    let productID: String
-    var store: ShopCatalogStore = .shared
-
-    var body: some View {
-        NavigationStack {
-            ShopCatalogWardrobeMergeView(selectedProductIDs: [productID], store: store, onFinished: { _ in })
-        }
-    }
-}
-
 // MARK: - 简易流式标签
 
 struct ShopCatalogFlowChips: View {
@@ -1123,10 +1129,14 @@ struct ShopCatalogFlowChips: View {
 
 struct ShopCatalogImageViewer: View {
     let references: [String]
-    let startIndex: Int
 
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.displayScale) private var displayScale
     @State private var page: Int
+    @State private var previews: [String: UIImage] = [:]
+    @State private var failedPreviews: Set<String> = []
+    @State private var loadedPreviewSize: CGSize = .zero
+    @State private var retryGeneration = 0
     @State private var isSavingPhotos = false
     /// 多选批量保存模式（计划 §14）
     @State private var isSelecting = false
@@ -1134,8 +1144,7 @@ struct ShopCatalogImageViewer: View {
 
     init(references: [String], startIndex: Int) {
         self.references = references
-        self.startIndex = startIndex
-        _page = State(initialValue: startIndex)
+        _page = State(initialValue: max(0, min(startIndex, references.count - 1)))
     }
 
     var body: some View {
@@ -1154,68 +1163,152 @@ struct ShopCatalogImageViewer: View {
                         .foregroundStyle(.white.opacity(0.75))
                 }
             } else {
-                TabView(selection: $page) {
-                    ForEach(Array(references.enumerated()), id: \.offset) { index, ref in
-                        ZoomableImage(reference: ref)
-                            .tag(index)
-                            .onTapGesture {
-                                if isSelecting {
-                                    toggle(index)
-                                }
-                            }
-                            .overlay(alignment: .topTrailing) {
-                                if isSelecting {
-                                    selectBadge(index)
-                                        .padding(20)
-                                }
-                            }
-                    }
-                }
-                .tabViewStyle(.page(indexDisplayMode: .never))
+                previewPager
             }
 
             VStack {
-                HStack {
-                    Button {
-                        dismiss()
-                    } label: {
-                        Image(systemName: "xmark")
-                            .font(.system(size: 16, weight: .semibold))
-                            .foregroundStyle(.white)
-                            .padding(10)
-                    }
-                    .accessibilityLabel("关闭大图")
-                    Spacer()
-                    if !references.isEmpty {
-                        Text("\(page + 1) / \(references.count)")
-                            .font(.system(size: 13, weight: .medium).monospacedDigit())
-                            .foregroundStyle(.white.opacity(0.85))
-                    }
-                    Spacer()
-                    Button {
-                        // 进入多选时默认勾选当前页
-                        isSelecting.toggle()
-                        if isSelecting {
-                            selected = [page]
-                        } else {
-                            selected = []
-                        }
-                    } label: {
-                        Text(isSelecting ? "取消".appLocalized : "多选".appLocalized)
-                            .font(.system(size: 14, weight: .semibold))
-                            .foregroundStyle(.white)
-                            .padding(10)
-                    }
-                }
-                .padding(.horizontal, 8)
+                viewerBar
                 Spacer()
                 if isSelecting {
                     batchSaveBar
                 }
             }
-
-
         }
+    }
+
+    private struct PreviewRequest: Equatable {
+        let references: [String]
+        let page: Int
+        let size: CGSize
+        let retryGeneration: Int
+    }
+
+    private var previewPager: some View {
+        GeometryReader { geometry in
+            let size = CGSize(
+                width: min(2048, ceil(geometry.size.width * displayScale)),
+                height: min(2048, ceil(geometry.size.height * displayScale))
+            )
+            let request = PreviewRequest(references: references, page: page, size: size, retryGeneration: retryGeneration)
+            TabView(selection: $page) {
+                ForEach(references.indices, id: \.self) { index in
+                    let reference = references[index]
+                    ZoomableImage(reference: reference, preview: previews[reference],
+                                  previewSize: size, isCurrent: index == page,
+                                  failed: failedPreviews.contains(reference),
+                                  onTap: { toggle(index) }, onRetry: { retryPreview(reference) })
+                        .tag(index)
+                }
+            }
+            .tabViewStyle(.page(indexDisplayMode: .never))
+            .task(id: request) { await preparePreviews(for: request) }
+        }
+    }
+
+    private func preparePreviews(for request: PreviewRequest) async {
+        guard request.size.width > 0, request.size.height > 0, !Task.isCancelled else { return }
+        let nearby = [request.page, request.page + 1, request.page - 1]
+            .filter { request.references.indices.contains($0) }
+            .map { request.references[$0] }
+        let retained = Set(nearby)
+        if loadedPreviewSize != request.size {
+            previews.removeAll()
+            failedPreviews.removeAll()
+            loadedPreviewSize = request.size
+        } else {
+            // 只保留当前页和相邻页的预览位图，长相册也不会逐页累积内存。
+            previews = previews.filter { retained.contains($0.key) }
+            failedPreviews.formIntersection(retained)
+        }
+        for reference in nearby where previews[reference] == nil && !failedPreviews.contains(reference) {
+            do {
+                let image = try await Self.loadPreview(reference, fitting: request.size)
+                try Task.checkCancellation()
+                previews[reference] = image
+            } catch {
+                guard !Task.isCancelled else { return }
+                failedPreviews.insert(reference)
+            }
+        }
+    }
+
+    private func retryPreview(_ reference: String) {
+        for key in Self.imageSource(for: reference).mediaKeys {
+            ShopCatalogMediaStore.shared.clearSessionFailure(mediaKey: key)
+        }
+        failedPreviews.remove(reference)
+        retryGeneration += 1
+    }
+
+    private static func imageSource(for reference: String) -> ShopCatalogImageSource {
+        ShopCatalogImageSource.resolve(reference, asset: { ShopCatalogStore.shared.asset(id: $0) })
+    }
+
+    fileprivate static func loadPreview(_ reference: String, fitting size: CGSize) async throws -> UIImage {
+        try await ShopCatalogImageLoader.load(imageSource(for: reference), mediaStore: .shared,
+                                              session: .shared, fitting: size, retryFailedMedia: false)
+    }
+
+    private var viewerBar: some View {
+        HStack(spacing: 4) {
+            Button {
+                dismiss()
+            } label: {
+                Image(systemName: "xmark")
+                    .font(.system(size: 16, weight: .semibold))
+                    .foregroundStyle(.white)
+                    .frame(width: 44, height: 44)
+                    .contentShape(Rectangle())
+            }
+            .accessibilityLabel("关闭大图".appLocalized)
+            Spacer()
+            if !references.isEmpty {
+                if isSelecting { selectCurrentPageButton }
+                Button {
+                    isSelecting.toggle()
+                    selected = isSelecting && references.indices.contains(page) ? [page] : []
+                } label: {
+                    Text(isSelecting ? "取消".appLocalized : "多选".appLocalized)
+                        .font(.system(size: 14, weight: .semibold))
+                        .foregroundStyle(.white)
+                        .frame(minWidth: 44, minHeight: 44)
+                        .contentShape(Rectangle())
+                }
+                .disabled(isSavingPhotos)
+                .accessibilityIdentifier("catalog.imageViewer.selectionMode")
+            }
+        }
+        .buttonStyle(.plain)
+        .overlay {
+            if !references.isEmpty {
+                Text("\(page + 1) / \(references.count)")
+                    .font(.system(size: 13, weight: .medium).monospacedDigit())
+                    .foregroundStyle(.white.opacity(0.85))
+                    .allowsHitTesting(false)
+                    .accessibilityIdentifier("catalog.imageViewer.page")
+            }
+        }
+        .padding(.horizontal, 8)
+        .background(.black.opacity(0.85))
+    }
+
+    private var selectCurrentPageButton: some View {
+        let isSelected = selected.contains(page)
+        return Button {
+            toggle(page)
+        } label: {
+            Image(systemName: isSelected ? "checkmark" : "circle")
+                .font(.system(size: 14, weight: .semibold))
+                .foregroundStyle(.white)
+                .frame(width: 28, height: 28)
+                .background(isSelected ? Color.pink : Color(white: 0.2), in: Circle())
+                .frame(width: 44, height: 44)
+                .contentShape(Rectangle())
+        }
+        .accessibilityLabel("选择图片".appLocalized)
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
+        .accessibilityIdentifier("catalog.imageViewer.selectCurrent")
+        .disabled(isSavingPhotos)
     }
 
     private var batchSaveBar: some View {
@@ -1241,27 +1334,14 @@ struct ShopCatalogImageViewer: View {
                     .background(Capsule().fill(selected.isEmpty ? Color.gray : Color.pink))
             }
             .disabled(selected.isEmpty || isSavingPhotos)
+            .accessibilityIdentifier("catalog.imageViewer.saveSelection")
         }
         .padding(.horizontal, 16)
         .padding(.bottom, 24)
     }
 
-    private func selectBadge(_ index: Int) -> some View {
-        ZStack {
-            Circle()
-                .fill(selected.contains(index) ? Color.pink : Color.white.opacity(0.25))
-                .frame(width: 26, height: 26)
-            if selected.contains(index) {
-                Image(systemName: "checkmark")
-                    .font(.system(size: 13, weight: .bold))
-                    .foregroundStyle(.white)
-            } else {
-                Circle().strokeBorder(Color.white.opacity(0.7), lineWidth: 1.5).frame(width: 26, height: 26)
-            }
-        }
-    }
-
     private func toggle(_ index: Int) {
+        guard isSelecting, !isSavingPhotos, references.indices.contains(index) else { return }
         if selected.contains(index) {
             selected.remove(index)
         } else {
@@ -1272,6 +1352,7 @@ struct ShopCatalogImageViewer: View {
     private func saveBatch() {
         guard !isSavingPhotos else { return }
         let chosen = selected.sorted().filter { references.indices.contains($0) }.map { references[$0] }
+        guard !chosen.isEmpty else { return }
         isSavingPhotos = true
         Task { @MainActor in
             defer { isSavingPhotos = false }
@@ -1285,24 +1366,67 @@ struct ShopCatalogImageViewer: View {
             }
         }
     }
-
 }
 
 // MARK: - 可缩放单图
 
 private struct ZoomableImage: View {
     let reference: String
+    let preview: UIImage?
+    let previewSize: CGSize
+    let isCurrent: Bool
+    let failed: Bool
+    let onTap: () -> Void
+    let onRetry: () -> Void
     @State private var scale: CGFloat = 1
+    @State private var detail: UIImage?
+
+    private var detailSize: CGSize? {
+        guard isCurrent, scale > 1.25, let bitmap = preview?.cgImage,
+              bitmap.width >= Int(previewSize.width) - 1 || bitmap.height >= Int(previewSize.height) - 1
+        else { return nil }
+        return CGSize(width: min(4096, previewSize.width * 3), height: min(4096, previewSize.height * 3))
+    }
 
     var body: some View {
-        ShopCatalogAssetImage(reference: reference)
-            .aspectRatio(contentMode: .fit)
-            .scaleEffect(scale)
-            .gesture(
-                MagnificationGesture()
-                    .onChanged { scale = max(1, min(4, $0)) }
-                    .onEnded { _ in withAnimation(.easeOut(duration: 0.2)) { scale = 1 } }
-            )
+        Group {
+            if let image = detailSize.flatMap({ _ in detail }) ?? preview {
+                Image(uiImage: image)
+                    .resizable()
+                    .aspectRatio(contentMode: .fit)
+                    .accessibilityLabel("图片".appLocalized)
+                    .accessibilityIdentifier("catalog.imageViewer.preview")
+                    .scaleEffect(scale)
+                    .onTapGesture(perform: onTap)
+                    .gesture(
+                        MagnificationGesture()
+                            .onChanged { scale = max(1, min(4, $0)) }
+                            .onEnded { _ in withAnimation(.easeOut(duration: 0.2)) { scale = 1 } }
+                    )
+            } else if failed {
+                Button(action: onRetry) {
+                    Label("加载失败，点按重试".appLocalized, systemImage: "arrow.clockwise")
+                        .foregroundStyle(.white)
+                        .padding()
+                }
+                .buttonStyle(.plain)
+            } else {
+                ProgressView().tint(.white)
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .task(id: detailSize) {
+            guard let detailSize, detail == nil,
+                  let image = try? await ShopCatalogImageViewer.loadPreview(reference, fitting: detailSize),
+                  !Task.isCancelled else { return }
+            detail = image
+        }
+        .onChange(of: isCurrent) { _, current in
+            if !current {
+                scale = 1
+                detail = nil
+            }
+        }
     }
 }
 

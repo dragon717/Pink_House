@@ -397,27 +397,21 @@ enum CloudFileBackupRestoreGuideStep: Int, CaseIterable, GuideStepDescribable {
 enum PersonalPreferenceGuideStep: Int, CaseIterable, GuideStepDescribable {
     case step1_returnToMe = 1
     case step2_clickWardrobeEntry = 2
-    case step3_interfaceStyle = 3
-    case step4_filterMode = 4
-    case step5_appAppearance = 5
+    case step3_appAppearance = 3
 
     var title: String {
         switch self {
         case .step1_returnToMe: return "返回「我」界面"
         case .step2_clickWardrobeEntry: return "点击梦幻衣橱豆腐块"
-        case .step3_interfaceStyle: return "界面样式：决定衣橱导航布局"
-        case .step4_filterMode: return "筛选模式：决定你怎么筛衣服"
-        case .step5_appAppearance: return "应用外观：控制整体观感"
+        case .step3_appAppearance: return "应用外观：控制整体观感"
         }
     }
 
     var message: String {
         switch self {
         case .step1_returnToMe: return "先返回到「我」页，我们一起去找梦幻衣橱豆腐块。"
-        case .step2_clickWardrobeEntry: return "进入梦幻衣橱设置页后，我们会一起看界面样式、筛选模式和应用外观这些个性化体验。"
-        case .step3_interfaceStyle: return "这里用来切换衣橱的导航形态。不同样式会影响顶部导航与操作按钮的组织方式，按你的使用习惯选更顺手的就行。"
-        case .step4_filterMode: return "经典筛选是下拉菜单，适合快速单项筛；多维筛选是半屏多选，适合组合条件做更精细筛选。"
-        case .step5_appAppearance: return "这里是个性化最核心的一块：背景类型决定用纯色还是图片；背景颜色/图片与不透明度决定整体氛围；高斯模糊决定前景内容与背景的层次；「字体配色与卡片样式」则影响文字可读性和卡片风格。搭配好这几项，你会得到更舒适也更有个人风格的界面。"
+        case .step2_clickWardrobeEntry: return "进入梦幻衣橱设置页后，可以调整背景和卡片的外观。"
+        case .step3_appAppearance: return "这里是个性化最核心的一块：背景类型决定用纯色还是图片；背景颜色/图片与不透明度决定整体氛围；高斯模糊决定前景内容与背景的层次；「字体配色与卡片样式」则影响文字可读性和卡片风格。搭配好这几项，你会得到更舒适也更有个人风格的界面。"
         }
     }
 

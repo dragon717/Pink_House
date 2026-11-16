@@ -16,6 +16,21 @@ import XCTest
 @MainActor
 final class ShopCatalogPurchasePhaseTests: XCTestCase {
 
+    func testBatchOffersOnlyPaymentMethodsSupportedByEveryItem() {
+        let reservation = ShopCatalogWardrobeEntryPolicy.options(
+            phase: .reservationActive, hasReservationPrice: true, hasStockPrice: false)
+        let stockWithReservationPrice = ShopCatalogWardrobeEntryPolicy.options(
+            phase: .inStock, hasReservationPrice: true, hasStockPrice: true)
+
+        XCTAssertEqual(ShopCatalogWardrobeEntryPolicy.sharedEntryOptions(Array(repeating: reservation, count: 10)),
+                       [.depositPaid, .fullPaid])
+        XCTAssertEqual(ShopCatalogWardrobeEntryPolicy.sharedEntryOptions([reservation, stockWithReservationPrice]),
+                       [.fullPaid])
+        XCTAssertEqual(ShopCatalogWardrobeEntryPolicy.sharedEntryOptions([reservation, [.fullStockPaid]]), [])
+        XCTAssertEqual(ShopCatalogWardrobeEntryPolicy.sharedEntryOptions([reservation, []]), [])
+        XCTAssertEqual(ShopCatalogWardrobeEntryPolicy.sharedEntryOptions([[.wishlist], [.wishlist]]), [])
+    }
+
     // MARK: 预约中（Active）→ 加入心愿
 
     func testReservationWindowOpenYieldsReservationActive() {

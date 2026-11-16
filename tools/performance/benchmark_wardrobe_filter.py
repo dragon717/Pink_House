@@ -20,7 +20,7 @@ models = read('ItemManager/Clothing.swift')
 settings = read('ItemManager/Services/WardrobeStorage/WardrobeStorageSettings.swift')
 source = 'import Foundation\nextension String { var appLocalized: String { self } }\n'
 source += section(models, 'enum ClothingCondition:', 'enum ClothingDeletionSource:')
-source += section(read('ItemManager/Views/MultiDimensionalFilterSheet.swift'), 'enum DepositStatusFilter:', '// MARK: - 多维筛选候选快照')
+source += read('ItemManager/Views/DepositStatusFilter.swift')
 source += section(settings, 'nonisolated enum WardrobeStorageIconKind:', 'nonisolated enum WardrobeStorageIconUpdate:')
 source += section(read('ItemManager/Views/WardrobeStorage/WardrobeStorageInventory.swift'), 'nonisolated enum WardrobeStorageCategory:', 'nonisolated enum WardrobeShoeFilter:')
 source += snapshot
@@ -84,7 +84,7 @@ for size in [10_000, 50_000] {
 }
 '''
 env = dict(os.environ)
-env.setdefault('DEVELOPER_DIR', '/Users/sangyu/Applications/Xcode-27.1.app/Contents/Developer')
+env.setdefault('DEVELOPER_DIR', '/Applications/Xcode.app/Contents/Developer')
 with tempfile.TemporaryDirectory(prefix='pink-filter-benchmark-') as temp:
     swift = Path(temp) / 'main.swift'
     binary = Path(temp) / 'benchmark'

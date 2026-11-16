@@ -20,10 +20,10 @@ struct ShopCatalogWardrobeMergeView: View {
     let selectedProductIDs: [String]
     /// 各单品自选的加购价格口径（系列点菜页传入；缺省全部按现货价）
     var priceChoices: [String: ShopCatalogCardPriceChoice] = [:]
-    /// 各单品选定的颜色（系列点菜页传入；缺省不写颜色）
-    var colorByProduct: [String: String] = [:]
-    /// 各单品选定的尺码（系列点菜页传入；缺省不写尺码）
-    var sizeByProduct: [String: String] = [:]
+    private let colorChoicesByProduct: [String: [ShopCatalogWardrobeColorChoice]]
+    private let allowsColorSelection: Bool
+    @State private var selectedColors: Set<ShopCatalogWardrobeColorChoice>
+    @State private var sizeByColorChoice: [ShopCatalogWardrobeColorChoice: String]
     /// 保存成功后通知调用方刷新勾选；成功反馈由统一入橱服务展示。
     var onFinished: (Int) -> Void
     let saveIndividually: Bool
@@ -34,13 +34,22 @@ struct ShopCatalogWardrobeMergeView: View {
     @ObservedObject private var store = ShopCatalogStore.shared
 
     init(selectedProductIDs: [String], priceChoices: [String: ShopCatalogCardPriceChoice] = [:],
-         colorByProduct: [String: String] = [:], sizeByProduct: [String: String] = [:],
-         store: ShopCatalogStore = .shared, saveIndividually: Bool = false,
+         colorChoices: [ShopCatalogWardrobeColorChoice] = [],
+         sizeByColorChoice: [ShopCatalogWardrobeColorChoice: String] = [:],
+         allowsColorSelection: Bool = false,
+         store: ShopCatalogStore, saveIndividually: Bool = false,
          onFinished: @escaping (Int) -> Void) {
         self.selectedProductIDs = selectedProductIDs
         self.priceChoices = priceChoices
-        self.colorByProduct = colorByProduct
-        self.sizeByProduct = sizeByProduct
+        var choices = Dictionary(grouping: colorChoices, by: \.productID)
+        for id in selectedProductIDs where choices[id] == nil {
+            choices[id] = [.init(productID: id, color: nil)]
+        }
+        self.colorChoicesByProduct = choices
+        self.allowsColorSelection = allowsColorSelection
+        _selectedColors = State(initialValue: Set(allowsColorSelection
+            ? Array(colorChoices.prefix(1)) : choices.values.flatMap { $0 }))
+        _sizeByColorChoice = State(initialValue: sizeByColorChoice)
         self.onFinished = onFinished
         self.saveIndividually = saveIndividually
         _store = ObservedObject(wrappedValue: store)
@@ -51,11 +60,13 @@ struct ShopCatalogWardrobeMergeView: View {
     /// 各单品选定的「加入方式」（2026-09-27 需求：所有入口统一在确认页按阶段选择）。
     /// 候选与默认都来自 `ShopCatalogWardrobeEntryPolicy`（与详情页弹窗同一份口径）。
     @State private var entryOptionByProduct: [String: ShopCatalogWardrobeEntryOption] = [:]
+    @State private var sharedEntryOption: ShopCatalogWardrobeEntryOption?
     @State private var errorText: String?
     @State private var isInserting = false
     @State private var purchaseBatchSelection = ShopCatalogPurchaseBatchSelection()
     @State private var userNote = ""
     @State private var customFinalPaymentDates: [String: Date] = [:]
+    @State private var sharedFinalPaymentDate: Date?
 
     private var reservationBatchBySeries: [String: String] { purchaseBatchSelection.selectedIDs }
     private var needsPurchaseBatchSelection: Bool {
@@ -87,12 +98,16 @@ struct ShopCatalogWardrobeMergeView: View {
         return ShopCatalogWardrobeEntryPolicy.options(
             phase: info.phase,
             hasReservationPrice: info.hasReservationPrice,
-            hasStockPrice: info.hasStockPrice)
+            hasStockPrice: info.hasStockPrice).filter { $0 != .wishlist }
     }
 
     /// 实际生效的加入方式：用户已选优先；尚未初始化（首帧渲染）时按阶段策略取
     private func effectiveEntryOption(for productID: String) -> ShopCatalogWardrobeEntryOption? {
         if let chosen = entryOptionByProduct[productID], entryCandidates(for: productID).contains(chosen) { return chosen }
+        return initialEntryOption(for: productID)
+    }
+
+    private func initialEntryOption(for productID: String) -> ShopCatalogWardrobeEntryOption? {
         let info = entryPhaseAndPrices(for: productID)
         return ShopCatalogWardrobeEntryPolicy.mergeEntryInitialOption(
             preferredCardChoice: priceChoices[productID],
@@ -103,10 +118,31 @@ struct ShopCatalogWardrobeMergeView: View {
 
     /// 展示价 = 用户选定口径对应的当前价（与落库口径一致）：
     /// 定金+尾款 / 预约价全款 → 预约价；现货价全款 → 现货价（缺则历史预约价）
-    private func price(for productID: String) -> Decimal? {
+    private var batchEntryOptions: (candidates: [ShopCatalogWardrobeEntryOption], incompatible: Bool) {
+        let options = items.map { entryCandidates(for: $0.id) }
+        let candidates = ShopCatalogWardrobeEntryPolicy.sharedEntryOptions(options)
+        return (candidates, candidates.isEmpty && options.contains { !$0.isEmpty })
+    }
+
+    private var hasIncompatibleEntryOptions: Bool {
+        saveIndividually && batchEntryOptions.incompatible
+    }
+
+    private func effectiveSharedEntryOption(in candidates: [ShopCatalogWardrobeEntryOption]) -> ShopCatalogWardrobeEntryOption? {
+        guard !candidates.isEmpty else { return nil }
+        if let sharedEntryOption, candidates.contains(sharedEntryOption) { return sharedEntryOption }
+        for item in items {
+            if let preferred = initialEntryOption(for: item.id), candidates.contains(preferred) {
+                return preferred
+            }
+        }
+        return candidates.first
+    }
+
+    private func price(for productID: String, option: ShopCatalogWardrobeEntryOption?) -> Decimal? {
         let archive = store.priceArchive(forProduct: productID)
-        switch effectiveEntryOption(for: productID) {
-        case .fullStockPaid:
+        switch option {
+        case .fullStockPaid, nil:
             return archive.currentStockPrice ?? archive.historicalReservationPrice
         default:
             return archive.currentReservationPrice ?? archive.reservation?.price
@@ -114,42 +150,52 @@ struct ShopCatalogWardrobeMergeView: View {
     }
 
     /// 价格标签：预约口径带「预约」前缀，便于和现货区分
-    private func priceLabel(for productID: String) -> String {
-        guard let price = price(for: productID) else { return "价格未填" }
+    private func priceLabel(for productID: String, option: ShopCatalogWardrobeEntryOption?) -> String {
+        guard let price = price(for: productID, option: option) else { return "价格未填" }
         let amount = "¥\(NSDecimalNumber(decimal: price).stringValue)"
-        return effectiveEntryOption(for: productID) == .fullStockPaid ? amount : "预约 \(amount)"
+        switch option {
+        case .fullStockPaid, nil: return amount
+        default: return "预约 \(amount)"
+        }
     }
 
-    private var items: [(product: CatalogProduct, price: Decimal?)] {
+    private var items: [CatalogProduct] {
         selectedProductIDs.compactMap { id in
-            guard let p = store.product(id: id) else { return nil }
-            return (p, price(for: id))
+            guard !colorChoices(for: id).isEmpty else { return nil }
+            return store.product(id: id)
         }
     }
 
-    private var primaryItems: [(product: CatalogProduct, price: Decimal?)] {
-        items.filter { ShopCatalogWardrobeCategory.isPrimary($0.product.category) }
+    private var primaryItems: [CatalogProduct] {
+        items.filter { ShopCatalogWardrobeCategory.isPrimary($0.category) }
     }
 
-    private var accessoryCandidates: [(product: CatalogProduct, price: Decimal?)] {
+    private var accessoryCandidates: [CatalogProduct] {
         items.filter {
-            !ShopCatalogWardrobeCategory.isPrimary($0.product.category)
-                && $0.product.id != selection.primaryID
+            !ShopCatalogWardrobeCategory.isPrimary($0.category) && $0.id != selection.primaryID
         }
     }
 
-    private var includedItems: [(product: CatalogProduct, price: Decimal?)] {
+    private var includedItems: [CatalogProduct] {
         if saveIndividually { return items }
-        let ids = Set(selection.includedProducts(in: items.map(\.product)).map(\.id))
-        return items.filter { ids.contains($0.product.id) }
+        return selection.includedProducts(in: items)
     }
 
-    /// 拆分条数（§23）：每件主衣物一条
-    private var entryCount: Int { max(1, primaryItems.count) }
+    private var primaryEntryCount: Int {
+        primaryItems.reduce(0) { $0 + colorChoices(for: $1.id).count }
+    }
+
+    private func colorChoices(for productID: String) -> [ShopCatalogWardrobeColorChoice] {
+        (colorChoicesByProduct[productID] ?? []).filter(selectedColors.contains)
+    }
 
     /// 本套实际入手 = 全部主衣物条目 + 勾选小物（§23：主衣物各自成条，都计入）
     private var totalPrice: Decimal {
-        includedItems.reduce(Decimal(0)) { $0 + ($1.price ?? 0) }
+        let shared = saveIndividually ? effectiveSharedEntryOption(in: batchEntryOptions.candidates) : nil
+        return includedItems.reduce(Decimal(0)) { sum, product in
+            let option = saveIndividually ? shared : effectiveEntryOption(for: product.id)
+            return sum + (price(for: product.id, option: option) ?? 0) * Decimal(colorChoices(for: product.id).count)
+        }
     }
 
     var body: some View {
@@ -170,7 +216,7 @@ struct ShopCatalogWardrobeMergeView: View {
         )
         .interactiveDismissDisabled(isInserting)
         .disabled(isInserting)
-        .navigationTitle((saveIndividually ? "逐件加入衣橱" : "加入少女衣橱").appLocalized)
+        .navigationTitle((saveIndividually ? "加入衣橱" : "加入少女衣橱").appLocalized)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .topBarLeading) {
@@ -187,11 +233,8 @@ struct ShopCatalogWardrobeMergeView: View {
         }
         .onAppear {
             store.loadFromBundleIfNeeded()
-            selection.initializePrimary(in: items.map(\.product))
-            // 加入方式初始选中 = 阶段策略默认（点菜页自选口径优先）；
-            // 已初始化过的保持用户所选（幂等，不覆盖）
-            for item in items where entryOptionByProduct[item.product.id] == nil {
-                entryOptionByProduct[item.product.id] = effectiveEntryOption(for: item.product.id)
+            if !saveIndividually {
+                selection.initializePrimary(in: items)
             }
         }
     }
@@ -199,17 +242,16 @@ struct ShopCatalogWardrobeMergeView: View {
     private var confirmationContent: some View {
         ScrollView(.vertical, showsIndicators: false) {
             VStack(spacing: 16) {
+                if allowsColorSelection { colorSelectionSection }
                 selectedSection
-                entryChoiceSection
                 reservationBatchSection
                 if saveIndividually {
-                    Text("选好后一次确认，每件商品分别保存为独立衣物，小物也单独入橱。".appLocalized)
-                        .font(.footnote)
-                        .foregroundStyle(themeManager.secondaryTextColor)
+                    sharedEntryChoiceSection
                 } else {
+                    entryChoiceSection
                     primarySection
                     if !accessoryCandidates.isEmpty { accessorySection }
-                    if primaryItems.count > 1 { splitNotice }
+                    if primaryEntryCount > 1 { splitNotice }
                 }
                 finalPaymentDateSection
                 if !saveIndividually { totalSection }
@@ -225,9 +267,55 @@ struct ShopCatalogWardrobeMergeView: View {
 
     @Environment(\.colorScheme) private var colorScheme
 
+    private var colorSelectionSection: some View {
+        let choices = selectedProductIDs.flatMap { colorChoicesByProduct[$0] ?? [] }
+        let allSelected = choices.allSatisfy(selectedColors.contains)
+        return VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                Text("配色".appLocalized).font(.subheadline.weight(.semibold))
+                Spacer()
+                Button((allSelected ? "取消全选" : "全选").appLocalized) {
+                    selectedColors = allSelected ? [] : Set(choices)
+                }
+                .buttonStyle(.plain)
+                .foregroundStyle(themeManager.accentTextColor)
+            }
+            ForEach(choices, id: \.self) { choice in
+                let isSelected = selectedColors.contains(choice)
+                let label = choice.color ?? store.product(id: choice.productID)?.name ?? ""
+                let sizes = store.sizeRun(forProduct: choice.productID)
+                HStack {
+                    Button {
+                        if isSelected { selectedColors.remove(choice) } else { selectedColors.insert(choice) }
+                    } label: {
+                        Label(label.appLocalized, systemImage: isSelected ? "checkmark.circle.fill" : "circle")
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .foregroundStyle(isSelected ? themeManager.accentTextColor : themeManager.primaryTextColor)
+                    .accessibilityAddTraits(isSelected ? .isSelected : [])
+                    if isSelected && !sizes.isEmpty {
+                        Picker("尺码".appLocalized, selection: Binding(
+                            get: { sizeByColorChoice[choice] },
+                            set: { sizeByColorChoice[choice] = $0 }
+                        )) {
+                            Text("未选择".appLocalized).tag(nil as String?)
+                            ForEach(sizes, id: \.self) { size in Text(size).tag(Optional(size)) }
+                        }
+                        .pickerStyle(.menu)
+                    }
+                }
+                .frame(minHeight: 34)
+            }
+        }
+        .padding(14)
+        .themeSkinSectionCard(cornerRadius: 16)
+    }
+
     private var batchSeries: [CatalogSeries] {
         ShopCatalogPurchaseBatchSelection.requirements(in:
-            includedItems.compactMap { store.seriesForPurchase(id: $0.product.seriesID) })
+            includedItems.compactMap { store.seriesForPurchase(id: $0.seriesID) })
     }
 
     @ViewBuilder
@@ -249,22 +337,37 @@ struct ShopCatalogWardrobeMergeView: View {
 
     @ViewBuilder
     private var finalPaymentDateSection: some View {
-        let accessories: Set<String> = saveIndividually ? [] : selection.includedAccessoryIDs
-        let pendingItems = includedItems.filter { item in
-            !accessories.contains(item.product.id) && effectiveEntryOption(for: item.product.id) == .depositPaid
+        if saveIndividually {
+            if effectiveSharedEntryOption(in: batchEntryOptions.candidates) == .depositPaid {
+                VStack(alignment: .leading, spacing: 10) {
+                    Text("尾款时间".appLocalized).font(.subheadline.weight(.semibold))
+                    ShopCatalogFinalPaymentDateField(date: $sharedFinalPaymentDate)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(14)
+                .themeSkinSectionCard(cornerRadius: 16)
+            }
+        } else {
+            individualFinalPaymentDateSection
+        }
+    }
+
+    @ViewBuilder
+    private var individualFinalPaymentDateSection: some View {
+        let pendingItems = includedItems.filter {
+            !selection.includedAccessoryIDs.contains($0.id) && effectiveEntryOption(for: $0.id) == .depositPaid
         }
         if !pendingItems.isEmpty {
             VStack(alignment: .leading, spacing: 10) {
                 Text("尾款时间".appLocalized).font(.subheadline.weight(.semibold))
-                ForEach(pendingItems, id: \.product.id) { item in
-                    let id = item.product.id
+                ForEach(pendingItems) { item in
                     VStack(alignment: .leading, spacing: 6) {
-                        if includedItems.count > 1 {
-                            Text(item.product.name).font(.footnote).foregroundStyle(.secondary)
+                        if pendingItems.count > 1 {
+                            Text(item.name).font(.footnote).foregroundStyle(.secondary)
                         }
                         ShopCatalogFinalPaymentDateField(date: Binding(
-                            get: { customFinalPaymentDates[id] },
-                            set: { customFinalPaymentDates[id] = $0 }))
+                            get: { customFinalPaymentDates[item.id] },
+                            set: { customFinalPaymentDates[item.id] = $0 }))
                     }
                 }
             }
@@ -277,29 +380,19 @@ struct ShopCatalogWardrobeMergeView: View {
     // MARK: 已选择的商品
 
     private var selectedSection: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text("已选择的商品（\(items.count)件）".appLocalized)
+        let count = items.reduce(0) { $0 + colorChoices(for: $1.id).count }
+        let shared = saveIndividually ? effectiveSharedEntryOption(in: batchEntryOptions.candidates) : nil
+        return VStack(alignment: .leading, spacing: 10) {
+            Text("已选 \(count) 件")
                 .font(.system(size: 14, weight: .semibold))
                 .foregroundStyle(themeManager.primaryTextColor)
             ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 10) {
-                    ForEach(items, id: \.product.id) { item in
-                        VStack(alignment: .leading, spacing: 5) {
-                            ShopCatalogAssetImage(
-                                reference: item.product.images.first.flatMap { store.asset(id: $0)?.originalURL ?? $0 },
-                                mediaKey: item.product.images.first.flatMap { store.asset(id: $0)?.mediaKey })
-                                .aspectRatio(3 / 4, contentMode: .fill)
-                                .frame(width: 74)
-                                .clipShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
-                            Text(item.product.name)
-                                .font(.system(size: 11))
-                                .foregroundStyle(themeManager.primaryTextColor)
-                                .lineLimit(1)
-                            Text(priceLabel(for: item.product.id))
-                                .font(.system(size: 11, weight: .medium))
-                                .foregroundStyle(themeManager.accentTextColor)
+                LazyHStack(alignment: .top, spacing: 10) {
+                    ForEach(items) { item in
+                        let option = saveIndividually ? shared : effectiveEntryOption(for: item.id)
+                        ForEach(colorChoices(for: item.id), id: \.self) { choice in
+                            selectedItem(item, choice: choice, option: option)
                         }
-                        .frame(width: 74)
                     }
                 }
             }
@@ -309,7 +402,64 @@ struct ShopCatalogWardrobeMergeView: View {
         .themeSkinSectionCard(cornerRadius: 16)
     }
 
+    private func selectedItem(_ product: CatalogProduct, choice: ShopCatalogWardrobeColorChoice,
+                              option: ShopCatalogWardrobeEntryOption?) -> some View {
+        let size = sizeByColorChoice[choice]
+        let imageID = ShopCatalogWardrobeImageImporter.references(
+            product: product, store: store, selectedColor: choice.color).first
+        let asset = imageID.flatMap { store.asset(id: $0) }
+        return VStack(alignment: .leading, spacing: 5) {
+            ShopCatalogAssetImage(reference: asset?.originalURL ?? imageID, mediaKey: asset?.mediaKey)
+                .aspectRatio(3 / 4, contentMode: .fill)
+                .frame(width: 74)
+                .clipShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
+            Text(product.name)
+                .font(.system(size: 11))
+                .foregroundStyle(themeManager.primaryTextColor)
+                .lineLimit(1)
+            if let color = choice.color {
+                Text([color, size].compactMap { $0 }.joined(separator: " · "))
+                    .font(.system(size: 11))
+                    .foregroundStyle(themeManager.secondaryTextColor)
+                    .lineLimit(1)
+            }
+            Text(priceLabel(for: product.id, option: option))
+                .font(.system(size: 11, weight: .medium))
+                .foregroundStyle(themeManager.accentTextColor)
+        }
+        .frame(width: 74)
+    }
+
     // MARK: 加入方式（每件商品按阶段选择；2026-09-27 需求）
+
+    @ViewBuilder
+    private var sharedEntryChoiceSection: some View {
+        let options = batchEntryOptions
+        if !options.candidates.isEmpty || options.incompatible {
+            VStack(alignment: .leading, spacing: 12) {
+                Text("加入方式".appLocalized)
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(themeManager.primaryTextColor)
+                if options.incompatible {
+                    Text("所选商品没有共同的加入方式，请返回分开选择。")
+                        .font(.footnote)
+                        .foregroundStyle(themeManager.secondaryTextColor)
+                } else if let first = items.first {
+                    let phase = entryPhaseAndPrices(for: first.id).phase
+                    let selected = effectiveSharedEntryOption(in: options.candidates)
+                    ForEach(options.candidates, id: \.self) { option in
+                        entryChoiceRow(option: option, phase: phase, isSelected: selected == option) {
+                            sharedEntryOption = option
+                        }
+                    }
+                }
+            }
+            .padding(14)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .themeSkinSectionCard(cornerRadius: 16)
+            .accessibilityIdentifier("catalog.wardrobe.sharedEntryOptions")
+        }
+    }
 
     /// 「加入方式」选择段：候选与文案按阶段策略取（与详情页弹窗同一份
     /// `ShopCatalogWardrobeEntryPolicy`），用户选定后金额预览与落库口径联动。
@@ -322,20 +472,20 @@ struct ShopCatalogWardrobeMergeView: View {
             Text("（按每件商品当前的销售阶段选择记账方式，金额仍由系统自动读取）".appLocalized)
                 .font(.system(size: 11))
                 .foregroundStyle(themeManager.tertiaryTextColor)
-            ForEach(includedItems, id: \.product.id) { item in
-                let candidates = entryCandidates(for: item.product.id)
+            ForEach(includedItems) { item in
+                let candidates = entryCandidates(for: item.id)
                 if !candidates.isEmpty {
                     VStack(alignment: .leading, spacing: 6) {
-                        Text(item.product.name)
+                        Text(item.name)
                             .font(.system(size: 12, weight: .medium))
                             .foregroundStyle(themeManager.secondaryTextColor)
                             .lineLimit(1)
                         ForEach(candidates, id: \.self) { candidate in
                             entryChoiceRow(
-                                productID: item.product.id,
                                 option: candidate,
-                                phase: entryPhaseAndPrices(for: item.product.id).phase
-                            )
+                                phase: entryPhaseAndPrices(for: item.id).phase,
+                                isSelected: effectiveEntryOption(for: item.id) == candidate
+                            ) { entryOptionByProduct[item.id] = candidate }
                         }
                     }
                     .padding(.vertical, 2)
@@ -348,13 +498,9 @@ struct ShopCatalogWardrobeMergeView: View {
     }
 
     /// 单个加入方式选项行（radio 风格，与详情页弹窗的选择段同款）
-    private func entryChoiceRow(productID: String,
-                                option: ShopCatalogWardrobeEntryOption,
-                                phase: ShopCatalogPurchasePhase) -> some View {
-        let isSelected = effectiveEntryOption(for: productID) == option
-        return Button {
-            entryOptionByProduct[productID] = option
-        } label: {
+    private func entryChoiceRow(option: ShopCatalogWardrobeEntryOption, phase: ShopCatalogPurchasePhase,
+                                isSelected: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
             HStack(alignment: .top, spacing: 10) {
                 Image(systemName: isSelected ? "largecircle.fill.circle" : "circle")
                     .font(.system(size: 17))
@@ -372,6 +518,7 @@ struct ShopCatalogWardrobeMergeView: View {
             }
         }
         .buttonStyle(.plain)
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 
     // MARK: 主衣物（radio，§20）
@@ -386,19 +533,19 @@ struct ShopCatalogWardrobeMergeView: View {
                 .foregroundStyle(themeManager.tertiaryTextColor)
 
             let candidates = primaryItems.isEmpty ? items : primaryItems
-            ForEach(candidates, id: \.product.id) { item in
+            ForEach(candidates) { item in
                 Button {
-                    selection.primaryID = item.product.id
+                    selection.primaryID = item.id
                 } label: {
                     HStack(spacing: 10) {
-                        Image(systemName: selection.primaryID == item.product.id ? "largecircle.fill.circle" : "circle")
+                        Image(systemName: selection.primaryID == item.id ? "largecircle.fill.circle" : "circle")
                             .font(.system(size: 17))
-                            .foregroundStyle(selection.primaryID == item.product.id ? themeManager.accentTextColor : themeManager.tertiaryTextColor)
+                            .foregroundStyle(selection.primaryID == item.id ? themeManager.accentTextColor : themeManager.tertiaryTextColor)
                         VStack(alignment: .leading, spacing: 2) {
-                            Text(item.product.name)
+                            Text(item.name)
                                 .font(.system(size: 14, weight: .medium))
                                 .foregroundStyle(themeManager.primaryTextColor)
-                            Text("\(item.product.category) · 决定主类型".appLocalized)
+                            Text("\(item.category) · 决定主类型".appLocalized)
                                 .font(.system(size: 11))
                                 .foregroundStyle(themeManager.tertiaryTextColor)
                         }
@@ -423,23 +570,23 @@ struct ShopCatalogWardrobeMergeView: View {
             Text("（勾选后写入小物栏，随主衣物一起入库）".appLocalized)
                 .font(.system(size: 11))
                 .foregroundStyle(themeManager.tertiaryTextColor)
-            ForEach(accessoryCandidates, id: \.product.id) { item in
+            ForEach(accessoryCandidates) { item in
                 Button {
-                    if selection.accessoryIDs.contains(item.product.id) {
-                        selection.accessoryIDs.remove(item.product.id)
+                    if selection.accessoryIDs.contains(item.id) {
+                        selection.accessoryIDs.remove(item.id)
                     } else {
-                        selection.accessoryIDs.insert(item.product.id)
+                        selection.accessoryIDs.insert(item.id)
                     }
                 } label: {
                     HStack(spacing: 10) {
-                        Image(systemName: selection.accessoryIDs.contains(item.product.id) ? "checkmark.square.fill" : "square")
+                        Image(systemName: selection.accessoryIDs.contains(item.id) ? "checkmark.square.fill" : "square")
                             .font(.system(size: 16))
-                            .foregroundStyle(selection.accessoryIDs.contains(item.product.id) ? themeManager.accentTextColor : themeManager.tertiaryTextColor)
-                        Text(item.product.name)
+                            .foregroundStyle(selection.accessoryIDs.contains(item.id) ? themeManager.accentTextColor : themeManager.tertiaryTextColor)
+                        Text(item.name)
                             .font(.system(size: 14, weight: .medium))
                             .foregroundStyle(themeManager.primaryTextColor)
                         Spacer()
-                        Text(priceLabel(for: item.product.id))
+                        Text(priceLabel(for: item.id, option: effectiveEntryOption(for: item.id)))
                             .font(.system(size: 12))
                             .foregroundStyle(themeManager.secondaryTextColor)
                     }
@@ -458,7 +605,7 @@ struct ShopCatalogWardrobeMergeView: View {
         HStack(spacing: 8) {
             Image(systemName: "info.circle")
                 .font(.system(size: 13))
-            Text("检测到 \(primaryItems.count) 件主衣物，将拆成 \(entryCount) 条衣橱条目（小物随第一条记录入库）".appLocalized)
+            Text("检测到 \(primaryEntryCount) 件主衣物，将拆成 \(primaryEntryCount) 条衣橱条目（小物随第一条记录入库）".appLocalized)
                 .font(.system(size: 12))
         }
         .foregroundStyle(themeManager.accentTextColor)
@@ -491,7 +638,7 @@ struct ShopCatalogWardrobeMergeView: View {
                 if isInserting {
                     ProgressView().tint(.white).padding(.vertical, 14)
                 } else {
-                    Text((saveIndividually ? "一键逐件加入衣橱" : "确认加入衣橱").appLocalized)
+                    Text("确认加入衣橱".appLocalized)
                         .font(.system(size: 16, weight: .semibold))
                         .padding(.vertical, 14)
                 }
@@ -499,15 +646,18 @@ struct ShopCatalogWardrobeMergeView: View {
             .frame(maxWidth: .infinity)
         }
         .buttonStyle(ThemeSkinPrimaryButtonStyle(fallbackTint: .pink, cornerRadius: 16, verticalPadding: 14))
-        .disabled(isInserting || needsPurchaseBatchSelection)
+        .disabled(!canConfirm)
         .accessibilityIdentifier("catalog.wardrobe.confirm")
     }
 
     // MARK: 入库
 
-    /// 按页内每件商品已选的加入方式直接保存，不再次要求选择。
+    private var canConfirm: Bool {
+        !isInserting && !includedItems.isEmpty && !needsPurchaseBatchSelection && !hasIncompatibleEntryOptions
+    }
+
     private func confirmInsert() {
-        guard !isInserting, !needsPurchaseBatchSelection else { return }
+        guard canConfirm else { return }
         isInserting = true
         Task { @MainActor in
             defer { isInserting = false }
@@ -529,11 +679,12 @@ struct ShopCatalogWardrobeMergeView: View {
         // 映射唯一口径 `ShopCatalogWardrobeEntryPolicy.priceMode`（与详情页弹窗共用）；
         // 预约价口径须有可用预约记录（makeDraft 会 guard），缺记录回退现货兜底；
         // 候选为空（无任何价格档案）的商品维持既有现货兜底。
-        let selections = includedItems.map { item -> ShopCatalogWardrobeDraftBuilder.Selection in
-            let id = item.product.id
+        let shared = saveIndividually ? effectiveSharedEntryOption(in: batchEntryOptions.candidates) : nil
+        let selections = includedItems.flatMap { item -> [ShopCatalogWardrobeDraftBuilder.Selection] in
+            let id = item.id
             let archive = store.priceArchive(forProduct: id)
             let resolvedMode: ShopCatalogWardrobeDraftBuilder.PriceMode
-            if let option = effectiveEntryOption(for: id) {
+            if let option = saveIndividually ? shared : effectiveEntryOption(for: id) {
                 let deposit = ShopCatalogWardrobeEntryPolicy.backendDeposit(
                     currentDeposit: archive.currentDeposit,
                     reservationPrice: archive.currentReservationPrice ?? 0)
@@ -550,18 +701,21 @@ struct ShopCatalogWardrobeMergeView: View {
             } else {
                 resolvedMode = .stock
             }
-            return ShopCatalogWardrobeDraftBuilder.Selection(
-                productID: id,
-                color: colorByProduct[id],
-                size: sizeByProduct[id],
-                priceMode: resolvedMode,
-                reservationBatchID: reservationBatchBySeries[item.product.seriesID],
-                customFinalPaymentDate: customFinalPaymentDates[id]
-            )
+            return colorChoices(for: id).map { choice in
+                ShopCatalogWardrobeDraftBuilder.Selection(
+                    productID: id,
+                    color: choice.color,
+                    size: sizeByColorChoice[choice],
+                    priceMode: resolvedMode,
+                    reservationBatchID: reservationBatchBySeries[item.seriesID],
+                    customFinalPaymentDate: saveIndividually ? sharedFinalPaymentDate : customFinalPaymentDates[id]
+                )
+            }
         }
         do {
             let pairs = try saveIndividually
-                ? ShopCatalogWardrobeIndividualAddition(productIDs: selectedProductIDs)
+                ? ShopCatalogWardrobeIndividualAddition(
+                    productIDs: selectedProductIDs.filter { !colorChoices(for: $0).isEmpty })
                     .makeDrafts(selections: selections, store: store)
                 : ShopCatalogWardrobeDraftBuilder.makeSplitDrafts(
                     selections: selections, accessoryProductIDs: keptAccessoryIDs,

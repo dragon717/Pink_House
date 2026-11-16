@@ -81,8 +81,6 @@ enum GuideTargetKey: String, CaseIterable, Hashable {
     case themeCustomizeEntry = "themeCustomize.entry"
     case themeCustomPersonalizationEntry = "themeCustom.personalizationEntry"
     case wardrobeSettingsEntry = "wardrobeSettings.entry"
-    case wardrobeInterfaceStyleSection = "wardrobe.interfaceStyle.section"
-    case wardrobeFilterModeSection = "wardrobe.filterMode.section"
     case wardrobePrivacyShowPriceSection = "wardrobe.privacy.showPrice.section"
     case wardrobePrivacyShowOriginalPriceSection = "wardrobe.privacy.showOriginalPrice.section"
     case wardrobeTagManagementEntry = "wardrobe.tagManagement.entry"

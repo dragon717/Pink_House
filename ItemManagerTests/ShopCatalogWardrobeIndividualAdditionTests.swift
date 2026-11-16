@@ -49,6 +49,31 @@ final class ShopCatalogWardrobeIndividualAdditionTests: XCTestCase {
         XCTAssertTrue(inserted.allSatisfy { $0.note == "一键入橱" && ($0.accessoryItems ?? []).isEmpty })
     }
 
+    func testOneBatchKeepsTwoColorsOfTheSameProductAndDoesNotDuplicateAColor() async throws {
+        let source = store(includeColorVariants: true)
+        let product = try XCTUnwrap(source.product(id: "jsk"))
+        let colors = ShopCatalogWardrobeColorChoice.options(for: product, colors: source.colors(forProduct: product.id))
+        XCTAssertEqual(Set(colors.compactMap(\.color)), ["星空蓝", "粉色"])
+        let blue = ShopCatalogWardrobeDraftBuilder.Selection(
+            productID: "jsk", color: "星空蓝", size: "M", priceMode: .fullReservation)
+        let pink = ShopCatalogWardrobeDraftBuilder.Selection(
+            productID: "jsk", color: "粉色", size: "S", priceMode: .fullReservation)
+        let pairs = try ShopCatalogWardrobeIndividualAddition(productIDs: ["jsk", "jsk"])
+            .makeDrafts(selections: [blue, pink, blue], store: source)
+        let context = try context()
+        let inserted = try await ShopCatalogWardrobeInserter.insertSetWithImages(
+            drafts: pairs.map { (draft: $0.draft, selection: $0.selection) },
+            accessoryProductIDs: [], store: source, modelContext: context)
+        XCTAssertEqual(try context.fetchCount(FetchDescriptor<Clothing>()), 2)
+        XCTAssertEqual(inserted.map(\.catalogProductID), ["jsk", "jsk"])
+        XCTAssertEqual(inserted.map(\.catalogVariantID), ["jsk-blue-m", "jsk-pink-s"])
+        XCTAssertEqual(inserted.map(\.colors), ["星空蓝", "粉色"])
+        XCTAssertEqual(inserted.map(\.sizes), ["M", "S"])
+        let split = try ShopCatalogWardrobeDraftBuilder.makeSplitDrafts(
+            selections: [blue, pink], accessoryProductIDs: [], store: source, primaryProductID: "jsk")
+        XCTAssertEqual(split.map(\.draft.colors), ["星空蓝", "粉色"])
+    }
+
     func testEmptyOrMissingSelectionCannotBuildPartialBatch() throws {
         let store = store()
         XCTAssertThrowsError(try ShopCatalogWardrobeIndividualAddition(productIDs: [])
@@ -77,20 +102,23 @@ final class ShopCatalogWardrobeIndividualAdditionTests: XCTestCase {
     }
 
     func testRenderMenuAndSinglePageConfirmationContainingAllProducts() async throws {
-        let store = store()
+        let store = store(includeColorVariants: true)
         let context = try context()
         try await capture(ShopCatalogSeriesMenuView(store: store, seriesID: "series")
             .modelContainer(context.container), name: "individual-and-merge-entrances")
-        let addition = ShopCatalogWardrobeIndividualAddition(productIDs: ["jsk", "kc", "bag"])
+        let addition = ShopCatalogWardrobeIndividualAddition(productIDs: ["jsk", "kc"])
+        let blue = ShopCatalogWardrobeColorChoice(productID: "jsk", color: "星空蓝")
+        let pink = ShopCatalogWardrobeColorChoice(productID: "jsk", color: "粉色")
         try await capture(ShopCatalogWardrobeIndividualAdditionView(
-            addition: addition, priceChoices: [:], colorByProduct: ["jsk": "星空蓝"],
-            sizeByProduct: ["jsk": "M"], store: store, onProductsAdded: { _ in
+            addition: addition, store: store, priceChoices: [:], colorChoices: [blue, pink],
+            sizeByColorChoice: [blue: "M", pink: "S"], onProductsAdded: { _ in
                 XCTFail("渲染不能保存商品")
             }).modelContainer(context.container), name: "individual-single-confirmation-3-products")
         XCTAssertEqual(try context.fetchCount(FetchDescriptor<Clothing>()), 0)
     }
 
-    private func store(splitSeriesWithRequiredBatch: Bool = false) -> ShopCatalogStore {
+    private func store(splitSeriesWithRequiredBatch: Bool = false,
+                       includeColorVariants: Bool = false) -> ShopCatalogStore {
         ShopCatalogStore(catalog: ShopCatalog(
             shops: [.init(id: "shop", name: "一键入橱测试店家")],
             series: [.init(id: "series", shopID: "shop", name: "星光心愿"),
@@ -101,6 +129,10 @@ final class ShopCatalogWardrobeIndividualAdditionTests: XCTestCase {
                        .init(id: "kc", shopID: "shop", seriesID: splitSeriesWithRequiredBatch ? "second" : "series",
                              name: "星光发带", category: "KC"),
                        .init(id: "bag", shopID: "shop", seriesID: "series", name: "星光包", category: "包")],
+            variants: includeColorVariants ? [
+                .init(id: "jsk-blue-m", productID: "jsk", color: "星空蓝", size: "M"),
+                .init(id: "jsk-pink-s", productID: "jsk", color: "粉色", size: "S")
+            ] : [],
             saleEvents: [.init(id: "jsk-sale", productID: "jsk", type: .reservation,
                                price: 428, deposit: 128, balance: 300, currency: .cny),
                          .init(id: "kc-sale", productID: "kc", type: .reservation,

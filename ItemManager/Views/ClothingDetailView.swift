@@ -557,7 +557,7 @@ struct ClothingDetailView: View {
             HStack {
                 // 裙装名称支持长按拷贝
                 CopyableText(
-                    text: clothing.name,
+                    text: clothing.wardrobeTitle,
                     font: .title2,
                     foregroundStyle: themeManager.primaryTextColor,
                     alignment: .leading

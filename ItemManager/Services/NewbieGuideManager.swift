@@ -722,8 +722,6 @@ final class AppFirstLaunchGuideManager: ObservableObject {
             .themeCustomizeEntry,
             .themeCustomPersonalizationEntry,
             .wardrobeSettingsEntry,
-            .wardrobeInterfaceStyleSection,
-            .wardrobeFilterModeSection,
             .wardrobePrivacyShowPriceSection,
             .wardrobePrivacyShowOriginalPriceSection,
             .wardrobeTagManagementEntry,
@@ -1270,9 +1268,9 @@ struct FeatureExperienceGuideOverlay: View {
         content
             .onReceive(NotificationCenter.default.publisher(for: .wardrobeSettingsOpened)) { _ in
                 if guideManager.currentFeatureExperienceFeature == .filterClassic,
-                   personalPreferenceGuideStep.rawValue < PersonalPreferenceGuideStep.step3_interfaceStyle.rawValue {
+                   personalPreferenceGuideStep != .step3_appAppearance {
                     withAnimation(.easeInOut(duration: 0.3)) {
-                        personalPreferenceGuideStep = .step3_interfaceStyle
+                        personalPreferenceGuideStep = .step3_appAppearance
                     }
                 }
                 if guideManager.currentFeatureExperienceFeature == .privacyDisplay,
@@ -3510,6 +3508,7 @@ struct FeatureExperienceGuideOverlay: View {
 
     var personalPreferenceGuideContent: some View {
         GeometryReader { geometry in
+            let totalSteps = PersonalPreferenceGuideStep.allCases.count
             switch personalPreferenceGuideStep {
             case .step1_returnToMe:
                 return AnyView(returnToMeGuideContent(
@@ -3517,7 +3516,7 @@ struct FeatureExperienceGuideOverlay: View {
                     title: personalPreferenceGuideStep.title,
                     message: personalPreferenceGuideStep.message,
                     currentStep: 1,
-                    totalSteps: 5,
+                    totalSteps: totalSteps,
                     accent: .pink,
                     onReturn: handleReturnToMeGuideAction
                 ))
@@ -3534,69 +3533,15 @@ struct FeatureExperienceGuideOverlay: View {
                     title: personalPreferenceGuideStep.title,
                     message: personalPreferenceGuideStep.message,
                     currentStep: 2,
-                    totalSteps: 5,
+                    totalSteps: totalSteps,
                     accent: .pink,
                     actionTitle: nil,
                     onAction: nil
                 ))
-            case .step3_interfaceStyle:
+            case .step3_appAppearance:
                 let fallbackFrame = CGRect(
                     x: 16,
                     y: max(geometry.safeAreaInsets.top + 78, 110),
-                    width: geometry.size.width - 32,
-                    height: 92
-                )
-                let targetFrame = aiGuideTargetFrame(
-                    globalFrame: guideManager.guideTargetFrame(for: .wardrobeInterfaceStyleSection),
-                    in: geometry,
-                    fallback: fallbackFrame
-                )
-                return AnyView(highlightedRectGuideContent(
-                    frame: targetFrame,
-                    cornerRadius: 16,
-                    title: personalPreferenceGuideStep.title,
-                    message: personalPreferenceGuideStep.message,
-                    currentStep: 3,
-                    totalSteps: 5,
-                    accent: .pink,
-                    actionTitle: "下一步：筛选模式",
-                    onAction: {
-                        withAnimation(.easeInOut(duration: 0.3)) {
-                            personalPreferenceGuideStep = .step4_filterMode
-                        }
-                    }
-                ))
-            case .step4_filterMode:
-                let fallbackFrame = CGRect(
-                    x: 16,
-                    y: max(geometry.safeAreaInsets.top + 186, 220),
-                    width: geometry.size.width - 32,
-                    height: 104
-                )
-                let targetFrame = aiGuideTargetFrame(
-                    globalFrame: guideManager.guideTargetFrame(for: .wardrobeFilterModeSection),
-                    in: geometry,
-                    fallback: fallbackFrame
-                )
-                return AnyView(highlightedRectGuideContent(
-                    frame: targetFrame,
-                    cornerRadius: 16,
-                    title: personalPreferenceGuideStep.title,
-                    message: personalPreferenceGuideStep.message,
-                    currentStep: 4,
-                    totalSteps: 5,
-                    accent: .pink,
-                    actionTitle: "下一步：应用外观",
-                    onAction: {
-                        withAnimation(.easeInOut(duration: 0.3)) {
-                            personalPreferenceGuideStep = .step5_appAppearance
-                        }
-                    }
-                ))
-            case .step5_appAppearance:
-                let fallbackFrame = CGRect(
-                    x: 16,
-                    y: max(geometry.safeAreaInsets.top + 302, 346),
                     width: geometry.size.width - 32,
                     height: 190
                 )
@@ -3610,8 +3555,8 @@ struct FeatureExperienceGuideOverlay: View {
                     cornerRadius: 16,
                     title: personalPreferenceGuideStep.title,
                     message: personalPreferenceGuideStep.message,
-                    currentStep: 5,
-                    totalSteps: 5,
+                    currentStep: 3,
+                    totalSteps: totalSteps,
                     accent: .pink,
                     actionTitle: "知道了",
                     onAction: {

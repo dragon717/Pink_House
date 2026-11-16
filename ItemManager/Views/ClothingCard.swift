@@ -102,7 +102,7 @@ struct WardrobeCellSnapshot: Identifiable, Equatable, Sendable {
     @MainActor
     init(clothing: Clothing) {
         self.id = clothing.id
-        self.name = clothing.name
+        self.name = clothing.wardrobeTitle
         self.brandName = clothing.brand?.name
         self.originalPrice = clothing.originalPrice
         self.price = clothing.price

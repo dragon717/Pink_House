@@ -73,7 +73,7 @@ struct DepositItemRow: View {
 
                     // Basic Info
                     VStack(alignment: .leading, spacing: 6) {
-                        Text(clothing.name)
+                        Text(clothing.wardrobeTitle)
                             .font(.system(size: 16, weight: .bold))
                             .foregroundStyle(themeManager.primaryTextColor)
                             .themeSkinLegibleText(level: .inline, slot: .sectionCard)
@@ -330,7 +330,7 @@ struct SimpleDepositItemRow: View {
 
                     // 2. Name & Info
                     VStack(alignment: .leading, spacing: 4) {
-                        Text(clothing.name)
+                        Text(clothing.wardrobeTitle)
                             .font(.system(size: 14, weight: .medium))
                             .lineLimit(1)
                             .foregroundStyle(themeManager.primaryTextColor)

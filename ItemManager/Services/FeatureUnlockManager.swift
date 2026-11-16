@@ -126,7 +126,7 @@ enum FeatureItem: String, CaseIterable, Identifiable {
     case customColorPersonalization = "customColorPersonalization"
 
     // 筛选功能
-    case filterClassic = "filterClassic"  // 经典筛选/多维筛选
+    case filterClassic = "filterClassic"  // 个性化偏好，保留已保存的任务标识
     case privacyDisplay = "privacyDisplay" // 隐私显示
     case tagBrandFieldDisplay = "tagBrandFieldDisplay" // 标签/品牌/裙装属性管理
     case spaceBook = "spaceBook"  // 空间手帐
@@ -340,7 +340,7 @@ enum FeatureItem: String, CaseIterable, Identifiable {
     var experienceGuideStepCount: Int? {
         switch self {
         case .filterClassic:
-            return 5
+            return PersonalPreferenceGuideStep.allCases.count
         case .privacyDisplay:
             return 4
         case .tagBrandFieldDisplay:
@@ -364,6 +364,8 @@ enum FeatureItem: String, CaseIterable, Identifiable {
 
     /// 体验任务鱼币奖励：按引导步数分档
     var experienceFishCoinReward: Int? {
+        // 个性化偏好引导缩短后，已公布的任务奖励仍为 100 鱼币。
+        if self == .filterClassic { return 100 }
         guard let stepCount = experienceGuideStepCount else { return nil }
         switch stepCount {
         case ...2:

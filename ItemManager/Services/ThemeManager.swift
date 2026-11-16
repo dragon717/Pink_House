@@ -485,7 +485,7 @@ class ThemeManager {
 
         // 如果版本号不同，强制设置默认预设方案
         if savedVersion != currentVersion {
-            print("🎨 [ThemeManager] 版本变化 detected: \(savedVersion ?? "nil") -> \(currentVersion)，强制设置经典样式为默认")
+            print("🎨 [ThemeManager] 主题版本变化：\(savedVersion ?? "nil") → \(currentVersion)，检查默认主题")
 
             // 强制设置为经典样式
             forceApplyDefaultStyle()
@@ -497,10 +497,7 @@ class ThemeManager {
 
     /// 强制应用经典样式（作为 App 默认方案）
     private func forceApplyDefaultStyle() {
-        // 1. 设置梦幻衣橱默认为经典样式
-        UserDefaults.standard.set(WardrobeNavigationStyle.classic.rawValue, forKey: "UserPreference_WardrobeNavigationStyle")
-        
-        // 2. 检查用户是否已自定义图片背景，如果有则不覆盖
+        // 检查用户是否已自定义图片背景
         let hasCustomImageBackground = (backgroundStyle == .image && backgroundImage != nil)
         
         if !hasCustomImageBackground {
@@ -542,10 +539,7 @@ class ThemeManager {
             // 保存配置
             saveThemeColorConfig()
             
-            print("✅ [ThemeManager] 经典样式 + 莫妮卡粉主题已强制设置为默认方案")
-        } else {
-            // 用户已有自定义图片背景，只设置经典样式，不覆盖主题
-            print("✅ [ThemeManager] 检测到自定义图片背景，仅设置经典样式，保留用户主题")
+            print("✅ [ThemeManager] 莫妮卡粉主题已设为默认方案")
         }
     }
     

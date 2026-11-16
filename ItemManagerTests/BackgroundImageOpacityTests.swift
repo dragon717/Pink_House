@@ -97,7 +97,6 @@ final class BackgroundImageOpacityTests: XCTestCase {
     }
 
     private static func isThemeKey(_ key: String) -> Bool {
-        key.hasPrefix("theme_") || key == "pet_chat_skin_theme" || key == "app_theme_version" ||
-            key == "UserPreference_WardrobeNavigationStyle"
+        key.hasPrefix("theme_") || key == "pet_chat_skin_theme" || key == "app_theme_version"
     }
 }

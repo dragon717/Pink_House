@@ -253,6 +253,41 @@ final class ShopCatalogWardrobeEntryTests: XCTestCase {
         )
     }
 
+    func testRecordNameDoesNotRepeatSeriesWithDifferentSpacingOrExistingColor() {
+        let product = CatalogProduct(
+            id: "catalog-coat", shopID: "shop", seriesID: "series",
+            name: "蓟草之冠 4.0 花瓣领外套 薄荷色", category: "外套",
+            designName: "蓟草之冠 4.0 花瓣领外套 薄荷色"
+        )
+        XCTAssertEqual(
+            ShopCatalogWardrobeTitle.recordName(
+                product: product, seriesName: "蓟草之冠4.0", color: "薄荷色"),
+            "蓟草之冠 4.0 花瓣领外套 薄荷色"
+        )
+    }
+
+    func testExistingCatalogCardDisplaysOneCopyOfSeriesWithoutRenamingRecord() {
+        let savedName = "蓟草之冠 4.0 蓟草之冠 4.0 花瓣领外套 薄荷色"
+        let clothing = Clothing(name: savedName)
+        XCTAssertEqual(WardrobeCellSnapshot(clothing: clothing).name, savedName)
+
+        clothing.catalogProductID = "catalog-coat"
+        let expected = "蓟草之冠 4.0 花瓣领外套 薄荷色"
+        XCTAssertEqual(clothing.wardrobeTitle, expected)
+        XCTAssertEqual(WardrobeCellSnapshot(clothing: clothing).name, expected)
+        XCTAssertEqual(clothing.name, savedName)
+    }
+
+    func testRepeatedPrefixKeepsVersionDifferencesAndWordsInsideTheStyle() {
+        for name in ["蓟草之冠 4.0 蓟草之冠 4.1 花瓣领外套", "天鹅之歌 段段方领JSK 生成色"] {
+            XCTAssertEqual(ShopCatalogWardrobeTitle.removingRepeatedPrefix(from: name), name)
+        }
+        XCTAssertEqual(
+            ShopCatalogWardrobeTitle.removingRepeatedPrefix(from: "蓟草之冠4.0 蓟草之冠 4.0 外套＋发带（套装）"),
+            "蓟草之冠4.0 外套＋发带（套装）"
+        )
+    }
+
     func testResolvedColorPrefersExplicitThenSpecThenNameWord() {
         XCTAssertEqual(
             ShopCatalogWardrobeTitle.resolvedColor(explicit: "初雪白", specColors: ["夜空蓝"], productName: "雪国来信 JSK"),
