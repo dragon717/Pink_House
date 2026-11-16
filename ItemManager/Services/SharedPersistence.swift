@@ -65,7 +65,6 @@ class SharedContainer {
     private var lastCloudMaintenanceDeleteFingerprint: String?
     private var lastCloudDuplicateRepairAt: Date?
     private var lastOOTDRemoteRepairAt: Date?
-    private var activeWidgetSyncBuckets = Set<String>()
     private var lastSuccessfulWidgetSyncByBucket: [String: Date] = [:]
     
     // 使用 MigrationManager 创建 ModelContainer，支持本地和 iCloud 双模式
@@ -81,11 +80,6 @@ class SharedContainer {
     private init() {
         // 使用 SwiftDataMigrationManager 创建合适的 ModelContainer
         do {
-            #if WIDGET_EXTENSION
-            // 小组件扩展使用简化的本地存储配置
-            self.container = try Self.createWidgetModelContainer()
-            print("✅ 小组件 ModelContainer 创建成功")
-            #else
             // 主应用使用 MigrationManager
             self.container = try SwiftDataMigrationManager.shared.createModelContainer()
             
@@ -113,30 +107,12 @@ class SharedContainer {
                 print("DeleteTracker: 第二次应用删除...")
                 DeleteTracker.shared.applyAllDeletes(context: context)
             }
-            #endif
         } catch {
             // 最后的回退方案 - 如果 MigrationManager 也失败了
             print("⚠️ MigrationManager 创建失败: \(error)")
             print("🔄 使用最后的回退方案...")
             
             do {
-                #if WIDGET_EXTENSION
-                // 小组件扩展使用简化的 schema
-                let schema = Schema([
-                    Clothing.self,
-                    WealthSavingEntry.self,
-                    Item.self,
-                    Tag.self,
-                    Brand.self,
-                    AccessoryItem.self,
-                    CutoutItem.self,
-                    Outfit.self,
-                    OutfitItem.self,
-                    BookGroup.self,
-                    SpaceBookGroup.self,
-                    SpaceOutfit.self
-                ])
-                #else
                 // 主应用使用完整的 schema
                 let schema = Schema([
                     Clothing.self,
@@ -159,7 +135,6 @@ class SharedContainer {
                     DepositNotificationRecord.self,
                     DepositNotificationSettings.self
                 ])
-                #endif
                 let fallbackConfig = ModelConfiguration(schema: schema, isStoredInMemoryOnly: false, cloudKitDatabase: .none)
                 self.container = try ModelContainer(for: schema, configurations: [fallbackConfig])
                 print("✅ 回退到本地存储成功")
@@ -169,39 +144,6 @@ class SharedContainer {
         }
     }
     
-    #if WIDGET_EXTENSION
-    /// 为小组件扩展创建简化的 ModelContainer
-    private static func createWidgetModelContainer() throws -> ModelContainer {
-        let schema = Schema([
-            Clothing.self,
-            WealthSavingEntry.self,
-            Item.self,
-            Tag.self,
-            Brand.self,
-            AccessoryItem.self,
-            CutoutItem.self,
-            Outfit.self,
-            OutfitItem.self,
-            BookGroup.self,
-            SpaceBookGroup.self,
-            SpaceOutfit.self
-        ])
-        
-        let modelConfiguration = ModelConfiguration(schema: schema, isStoredInMemoryOnly: false, cloudKitDatabase: .none)
-        return try ModelContainer(for: schema, configurations: [modelConfiguration])
-    }
-    #endif
-    
-    /// 重新创建 ModelContainer（切换 iCloud 同步设置后调用）
-    func recreateModelContainer() throws {
-        #if !WIDGET_EXTENSION
-        // 注意：这里不能直接重新赋值 let container，需要其他方式来处理重新创建
-        // 暂时保留原有逻辑，实际使用时需要重构
-        print("⚠️ recreateModelContainer 需要重新设计以支持 let container")
-        #endif
-    }
-    
-    #if !WIDGET_EXTENSION
     /// 设置 iCloud 同步完成后的删除追踪器
     /// 在 iCloud 同步完成后应用删除，避免访问失效对象导致崩溃
     private func setupDeleteTrackerAfterSync() {
@@ -355,36 +297,24 @@ class SharedContainer {
         lastOOTDRemoteRepairAt = now
         return true
     }
-    #endif
     
     // 同步数据给小组件
     // 这个方法应该在数据发生变化时调用（如添加、修改、删除衣物后）
     @MainActor
     func syncWidgetData(reason: String = "default") async {
-        #if !WIDGET_EXTENSION
         guard !SwiftDataMigrationManager.shared.isMigrating else {
             widgetLogger.info("sync_skip reason=\(reason) cloud_migration_in_progress=true")
             return
         }
-        #endif
 
         let throttleBucket = Self.widgetSyncThrottleBucket(for: reason)
         let throttleInterval = SharedPersistencePerformanceConfig.widgetSyncMinimumInterval(for: throttleBucket)
         let now = Date()
-        if activeWidgetSyncBuckets.contains(throttleBucket) {
-            widgetLogger.info("sync_skip reason=\(reason) bucket=\(throttleBucket) in_flight=true")
-            return
-        }
         if throttleInterval > 0,
            let lastSyncAt = lastSuccessfulWidgetSyncByBucket[throttleBucket],
            now.timeIntervalSince(lastSyncAt) < throttleInterval {
             widgetLogger.info("sync_skip reason=\(reason) bucket=\(throttleBucket) cooldown=true")
             return
-        }
-
-        activeWidgetSyncBuckets.insert(throttleBucket)
-        defer {
-            activeWidgetSyncBuckets.remove(throttleBucket)
         }
 
         let startedAt = Date()
@@ -398,7 +328,7 @@ class SharedContainer {
             let currentYear = calendar.component(.year, from: now)
             let today = calendar.startOfDay(for: now)
             var months = (1...12).map {
-                WidgetMonthInfo(month: $0, year: currentYear, count: 0, totalBalance: 0, totalDeposit: 0)
+                WidgetMonthInfo(month: $0, year: currentYear, count: 0, totalBalance: 0)
             }
             var totalCount = 0
             var ownedStyleCount = 0
@@ -428,7 +358,6 @@ class SharedContainer {
                 guard parts.year == currentYear, let month = parts.month, months.indices.contains(month - 1) else { continue }
                 months[month - 1].count += count
                 months[month - 1].totalBalance += clothing.wardrobeListTotalBalance
-                months[month - 1].totalDeposit += clothing.wardrobeListTotalDeposit
             }
 
             let watch = WatchWardrobeSnapshot(
@@ -440,7 +369,6 @@ class SharedContainer {
                 totalCount: totalCount,
                 totalStyleCount: ownedStyleCount,
                 totalPrice: totalPrice,
-                totalDeposit: months.reduce(0) { $0 + $1.totalDeposit },
                 totalBalance: months.reduce(0) { $0 + $1.totalBalance },
                 monthStats: months,
                 watch: watch

@@ -6,20 +6,18 @@ struct WidgetMonthInfo: Codable, Identifiable, Equatable, Sendable {
     let year: Int
     var count: Int
     var totalBalance: Decimal
-    var totalDeposit: Decimal
 }
 
 struct WidgetData: Codable, Equatable, Sendable {
     let totalCount: Int
     let totalStyleCount: Int
     let totalPrice: Decimal
-    let totalDeposit: Decimal
     let totalBalance: Decimal
     let monthStats: [WidgetMonthInfo]
     let watch: WatchWardrobeSnapshot?
 
     static let empty = WidgetData(
-        totalCount: 0, totalStyleCount: 0, totalPrice: 0, totalDeposit: 0, totalBalance: 0, monthStats: [], watch: nil
+        totalCount: 0, totalStyleCount: 0, totalPrice: 0, totalBalance: 0, monthStats: [], watch: nil
     )
 }
 

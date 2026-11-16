@@ -21,7 +21,6 @@
 		A2F14AF42F44A86C00BA78C6 /* Provider.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2F14AEA2F44A86C00BA78C6 /* Provider.swift */; };
 		A2F14AF52F44A86C00BA78C6 /* WidgetConfigurationIntent.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2F14AEB2F44A86C00BA78C6 /* WidgetConfigurationIntent.swift */; };
 		A2F14AF62F44A86C00BA78C6 /* WidgetEntryView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2F14AEC2F44A86C00BA78C6 /* WidgetEntryView.swift */; };
-		A2F14AF82F44A86C00BA78C6 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = A2F14AE82F44A86C00BA78C6 /* Assets.xcassets */; };
 		FA0B0000000000000000C003 /* SharedCatalog in Frameworks */ = {isa = PBXBuildFile; productRef = FA0B0000000000000000C002 /* SharedCatalog */; };
 		FA0B0000000000000000C005 /* SharedCatalog in Frameworks */ = {isa = PBXBuildFile; productRef = FA0B0000000000000000C004 /* SharedCatalog */; };
 		FA0B0000000000000000E00D /* SharedCatalog in Frameworks */ = {isa = PBXBuildFile; productRef = FA0B0000000000000000E00C /* SharedCatalog */; };
@@ -132,7 +131,6 @@
 		A2AE59C42F1EB85300B4B6EB /* SwiftUI.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = SwiftUI.framework; path = System/Library/Frameworks/SwiftUI.framework; sourceTree = SDKROOT; };
 		A2F14AE62F44A86C00BA78C6 /* ______.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "______.swift"; sourceTree = "<group>"; };
 		A2F14AE72F44A86C00BA78C6 /* 少女心愿衣橱.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = "少女心愿衣橱.entitlements"; sourceTree = "<group>"; };
-		A2F14AE82F44A86C00BA78C6 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		A2F14AE92F44A86C00BA78C6 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		A2F14AEA2F44A86C00BA78C6 /* Provider.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Provider.swift; sourceTree = "<group>"; };
 		A2F14AEB2F44A86C00BA78C6 /* WidgetConfigurationIntent.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WidgetConfigurationIntent.swift; sourceTree = "<group>"; };
@@ -358,7 +356,6 @@
 				A2F14AE72F44A86C00BA78C6 /* 少女心愿衣橱.entitlements */,
 				12026ABC0000000000000001 /* Localizable.xcstrings */,
 				12026ABC0000000000000002 /* InfoPlist.strings */,
-				A2F14AE82F44A86C00BA78C6 /* Assets.xcassets */,
 				A2F14AE92F44A86C00BA78C6 /* Info.plist */,
 				A2F14AEA2F44A86C00BA78C6 /* Provider.swift */,
 				A2F14AEB2F44A86C00BA78C6 /* WidgetConfigurationIntent.swift */,
@@ -669,7 +666,6 @@
 			files = (
 				12026ABC0000000000000003 /* Localizable.xcstrings in Resources */,
 				12026ABC0000000000000004 /* InfoPlist.strings in Resources */,
-				A2F14AF82F44A86C00BA78C6 /* Assets.xcassets in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -1302,8 +1298,6 @@
 		A2AE59D82F1EB85400B4B6EB /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
-				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
-				ASSETCATALOG_COMPILER_WIDGET_BACKGROUND_COLOR_NAME = WidgetBackground;
 				CODE_SIGN_ENTITLEMENTS = "少女心愿衣橱/少女心愿衣橱.entitlements";
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 3;
@@ -1324,7 +1318,6 @@
 				SDKROOT = iphoneos;
 				SKIP_INSTALL = YES;
 				STRING_CATALOG_GENERATE_SYMBOLS = YES;
-				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "WIDGET_EXTENSION $(inherited)";
 				SWIFT_APPROACHABLE_CONCURRENCY = YES;
 				SWIFT_EMIT_LOC_STRINGS = YES;
 				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
@@ -1336,8 +1329,6 @@
 		A2AE59D92F1EB85400B4B6EB /* Release */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
-				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
-				ASSETCATALOG_COMPILER_WIDGET_BACKGROUND_COLOR_NAME = WidgetBackground;
 				CODE_SIGN_ENTITLEMENTS = "少女心愿衣橱/少女心愿衣橱.entitlements";
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 3;
@@ -1358,7 +1349,6 @@
 				SDKROOT = iphoneos;
 				SKIP_INSTALL = YES;
 				STRING_CATALOG_GENERATE_SYMBOLS = YES;
-				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "WIDGET_EXTENSION $(inherited)";
 				SWIFT_APPROACHABLE_CONCURRENCY = YES;
 				SWIFT_EMIT_LOC_STRINGS = YES;
 				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;

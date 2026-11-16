@@ -147,16 +147,6 @@ class WidgetBackgroundManager {
             deleteImage(for: family)
         }
     }
-    
-    func hasCustomBackground() -> Bool {
-        // Check if any background exists
-        for family in WidgetFamilyType.allCases {
-            if let url = imageURL(for: family), fileManager.fileExists(atPath: url.path) {
-                return true
-            }
-        }
-        return false
-    }
 }
 
 private extension UIImage {

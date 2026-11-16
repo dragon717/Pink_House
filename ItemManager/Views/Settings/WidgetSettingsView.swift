@@ -23,9 +23,6 @@ struct WidgetSettingsView: View {
     @State private var largeImage: UIImage?
     @State private var commonImage: UIImage?
     
-    // State to trigger refresh
-    @State private var refreshID = UUID()
-    
     var body: some View {
         AdaptiveSettingsView(title: "小组件设置") {
             #if os(iOS)
