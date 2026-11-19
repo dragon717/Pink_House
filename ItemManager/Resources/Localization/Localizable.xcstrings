@@ -1,6 +1,9 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "商品图 %lld" : {},
+    "搜索衣橱商品" : {},
+    "重新挑选商品" : {},
     "优先显示的店家": {
     "localizations": {
       "en": {

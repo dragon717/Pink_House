@@ -177,12 +177,54 @@
         }
       }
     },
+    "衣橱": {
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Wardrobe" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "衣橱" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "衣櫥" } }
+      }
+    },
+    "裙装": {
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Dresses" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "裙装" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "裙裝" } }
+      }
+    },
+    "配件": {
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Accessories" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "配件" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "配件" } }
+      }
+    },
+    "尾款日历": {
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Payment Dates" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "尾款日历" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "尾款日曆" } }
+      }
+    },
+    "待付 %lld 件": {
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "%lld pending" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "待付 %lld 件" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "待付 %lld 件" } }
+      }
+    },
+    "之后的日期": {
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Later Dates" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "之后的日期" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "之後的日期" } }
+      }
+    },
     "衣橱件数": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Items in Wardrobe"
+            "value": "In Closet"
           }
         },
         "zh-Hans": {

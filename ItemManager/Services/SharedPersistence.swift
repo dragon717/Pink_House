@@ -334,6 +334,8 @@ class SharedContainer {
             var ownedStyleCount = 0
             var totalPrice: Decimal = 0
             var pendingCount = 0
+            var garmentCount = 0
+            var accessoryCount = 0
             var upcomingDays = Set<Date>()
 
             for clothing in clothings {
@@ -343,6 +345,13 @@ class SharedContainer {
                 case .owned:
                     totalCount += count
                     ownedStyleCount += 1
+                    let category = WardrobeStorageCategory.classify(name: clothing.name, types: clothing.types,
+                                                                   accessories: clothing.accessories)
+                    if category == .wardrobe && WardrobeStorageCategory.isSkirt(name: clothing.name, types: clothing.types) {
+                        garmentCount += count
+                    }
+                    if category == .accessories || category == .bags { accessoryCount += count }
+                    accessoryCount += clothing.accessoryItems?.count ?? 0
                     continue
                 case .fullPaymentReservation, .sold:
                     continue
@@ -363,7 +372,9 @@ class SharedContainer {
             let watch = WatchWardrobeSnapshot(
                 pendingCount: pendingCount,
                 wardrobeCount: totalCount,
-                upcomingDates: Array(upcomingDays.sorted().prefix(WatchWardrobeSnapshot.maximumDateCount))
+                upcomingDates: Array(upcomingDays.sorted().prefix(WatchWardrobeSnapshot.maximumDateCount)),
+                garmentCount: garmentCount,
+                accessoryCount: accessoryCount
             )
             let widgetData = WidgetData(
                 totalCount: totalCount,

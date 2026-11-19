@@ -9,7 +9,8 @@ struct WatchSnapshotBenchmark {
         calendar.timeZone = TimeZone(secondsFromGMT: 0)!
         let start = calendar.startOfDay(for: base)
         let days = (0..<WatchWardrobeSnapshot.maximumDateCount).map { start.addingTimeInterval(Double($0) * 86400) }
-        let expected = WatchWardrobeSnapshot(pendingCount: 37, wardrobeCount: 483, upcomingDates: days)
+        let expected = WatchWardrobeSnapshot(pendingCount: 37, wardrobeCount: 483, upcomingDates: days,
+                                             garmentCount: 168, accessoryCount: 93)
         let data = try JSONEncoder().encode(expected)
         precondition(WatchWardrobeSnapshot.decode(data) == expected)
         precondition(WatchWardrobeSnapshot.decode(Data(repeating: 0, count: 2049)) == nil)
@@ -23,6 +24,23 @@ struct WatchSnapshotBenchmark {
         {"totalCount":4,"totalStyleCount":3,"totalPrice":100,"totalDeposit":5,"totalBalance":10,"monthStats":[],"lastUpdated":1,"recentClothings":[]}
         """
         precondition(try! JSONDecoder().decode(WidgetData.self, from: Data(legacy.utf8)).watch == nil)
+        let olderWatch = Data(#"{"pendingCount":2,"wardrobeCount":24,"upcomingDates":[]}"#.utf8)
+        precondition(WatchWardrobeSnapshot.decode(olderWatch)?.wardrobeCount == 24)
+        precondition(WatchWardrobeSnapshot.decode(olderWatch)?.garmentCount == nil)
+        let placements = WatchDialSlot.allCases.map {
+            WatchDialPlacement(id: $0, x: $0.defaultX, y: $0.defaultY, imageData: Data(repeating: 1, count: $0.maximumBytes))
+        }
+        let layout = WatchDialLayout(placements: placements, palette: .emerald)
+        let encodedLayout = layout.encoded()!
+        precondition(WatchDialLayout.decode(encodedLayout) == layout)
+        precondition(encodedLayout.count < 43 * 1024)
+        precondition(WatchDialLayout(placements: [placements[0], placements[0]]).encoded() == nil)
+        precondition(WatchDialLayout.decode(WatchDialLayout().encoded()!)?.placements.isEmpty == true)
+        var misplaced = placements[0]
+        misplaced.x = -2
+        misplaced.y = 20
+        let corrected = WatchDialLayout.decode(WatchDialLayout(placements: [misplaced]).encoded()!)!.placements[0]
+        precondition(corrected.x == misplaced.id.clampedX(-2) && corrected.y == misplaced.id.clampedY(20))
         let suite = "PinkHouseWatchBenchmark." + UUID().uuidString
         let defaults = UserDefaults(suiteName: suite)!
         defer { defaults.removePersistentDomain(forName: suite) }

@@ -9,22 +9,26 @@ final class PhoneWatchWardrobeSync: NSObject, WCSessionDelegate {
 
     private let session: WCSession?
     private var wardrobe: WatchWardrobeSnapshot?
-    private var garment: Data?
+    private(set) var dialLayout: WatchDialLayout
 
     private override init() {
         session = WCSession.isSupported() ? .default : nil
-        garment = WatchWardrobeSnapshot.sharedDefaults?.data(forKey: WatchWardrobeSnapshot.garmentKey)
+        let defaults = WatchWardrobeSnapshot.sharedDefaults
+        if let data = defaults?.data(forKey: WatchDialLayout.contextKey), let layout = WatchDialLayout.decode(data) {
+            dialLayout = layout
+        } else {
+            let legacy = defaults?.data(forKey: WatchWardrobeSnapshot.garmentKey).flatMap { Self.makeGarmentThumbnail($0) }
+            dialLayout = .legacy(legacy)
+        }
         super.init()
         session?.delegate = self
         session?.activate()
     }
 
-    var hasGarment: Bool { garment != nil }
-
-    func setGarment(_ data: Data?) {
-        if let data, data.count > WatchWardrobeSnapshot.maximumGarmentBytes { return }
-        garment = data
-        WatchWardrobeSnapshot.sharedDefaults?.set(data, forKey: WatchWardrobeSnapshot.garmentKey)
+    func setDialLayout(_ value: WatchDialLayout) {
+        guard let data = value.encoded(), let layout = WatchDialLayout.decode(data), layout != dialLayout else { return }
+        dialLayout = layout
+        WatchWardrobeSnapshot.sharedDefaults?.set(data, forKey: WatchDialLayout.contextKey)
         sendLatest()
     }
 
@@ -35,19 +39,22 @@ final class PhoneWatchWardrobeSync: NSObject, WCSessionDelegate {
 
     private func sendLatest() {
         guard let session, session.activationState == .activated, session.isPaired, session.isWatchAppInstalled else { return }
-        guard let snapshot = wardrobe ?? WidgetDataManager.shared.load().watch,
-              let bytes = try? JSONEncoder().encode(snapshot) else { return }
+        let bytes = (wardrobe ?? WidgetDataManager.shared.load().watch).flatMap { try? JSONEncoder().encode($0) }
+        guard let layoutData = dialLayout.encoded() else { return }
+        let garment = dialLayout.placements.first { $0.id == .garment }?.imageData
         let current = session.applicationContext
         guard current[WatchWardrobeSnapshot.contextKey] as? Data != bytes ||
-                current[WatchWardrobeSnapshot.garmentKey] as? Data != garment else { return }
-        var context: [String: Any] = [WatchWardrobeSnapshot.contextKey: bytes]
+                current[WatchDialLayout.contextKey] as? Data != layoutData else { return }
+        var context: [String: Any] = [WatchDialLayout.contextKey: layoutData]
+        context[WatchWardrobeSnapshot.contextKey] = bytes
         context[WatchWardrobeSnapshot.garmentKey] = garment
         try? session.updateApplicationContext(context)
     }
 
-    nonisolated static func makeGarmentThumbnail(_ data: Data) -> Data? {
+    nonisolated static func makeGarmentThumbnail(_ data: Data, slot: WatchDialSlot = .garment) -> Data? {
         guard let source = CGImageSourceCreateWithData(data as CFData, [kCGImageSourceShouldCache: false] as CFDictionary) else { return nil }
-        for maxPixels in [176, 144, 120] {
+        let sizes = slot == .garment ? [144, 120, 100, 80, 64, 48] : [100, 84, 68, 54, 42]
+        for maxPixels in sizes {
             guard let image = CGImageSourceCreateThumbnailAtIndex(source, 0, [
                 kCGImageSourceCreateThumbnailFromImageAlways: true,
                 kCGImageSourceCreateThumbnailWithTransform: true,
@@ -56,7 +63,7 @@ final class PhoneWatchWardrobeSync: NSObject, WCSessionDelegate {
             let bytes = NSMutableData()
             guard let output = CGImageDestinationCreateWithData(bytes, "public.png" as CFString, 1, nil) else { return nil }
             CGImageDestinationAddImage(output, image, nil)
-            if CGImageDestinationFinalize(output), bytes.length <= WatchWardrobeSnapshot.maximumGarmentBytes {
+            if CGImageDestinationFinalize(output), bytes.length <= slot.maximumBytes {
                 return bytes as Data
             }
         }

@@ -69,6 +69,14 @@ nonisolated enum WardrobeStorageCategory: String, CaseIterable, Identifiable, Ha
         return !garmentTypes.isDisjoint(with: typeTokens(types))
     }
 
+    static func isSkirt(name: String, types: String) -> Bool {
+        let skirtTypes: Set<String> = ["jsk", "op", "sk", "裙装", "裙子", "半裙", "背带裙", "连衣裙", "吊带裙"]
+        if !skirtTypes.isDisjoint(with: typeTokens(types)) { return true }
+        guard !hasMainGarmentType(types) else { return false }
+        let normalized = name.folding(options: .widthInsensitive, locale: nil).lowercased()
+        return normalized.contains("裙") || !skirtTypes.isDisjoint(with: normalized.components(separatedBy: .alphanumerics.inverted))
+    }
+
     private static func typeTokens(_ types: String) -> [String] {
         types.folding(options: .widthInsensitive, locale: nil).lowercased()
             .components(separatedBy: CharacterSet(charactersIn: ",，、;/；|+＋ \n\t"))

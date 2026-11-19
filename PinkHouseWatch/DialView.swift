@@ -1,8 +1,6 @@
 import SwiftUI
 
-enum DialPalette: String, CaseIterable {
-    case onyx, rose, emerald, scarlet, indigo
-
+extension DialPalette {
     var title: LocalizedStringKey {
         switch self {
         case .onyx: "曜石黑"
@@ -36,10 +34,21 @@ enum DialPalette: String, CaseIterable {
     var metal: Color { self == .rose ? Color(rgb: 0x381C2C) : Color(rgb: 0xFFF0D2) }
 }
 
+struct WatchDialPiece: Identifiable {
+    let placement: WatchDialPlacement
+    let image: CGImage
+
+    var id: WatchDialSlot { placement.id }
+}
+
 struct DialView: View {
     let palette: DialPalette
-    let garment: CGImage?
+    let pieces: [WatchDialPiece]
+    #if os(watchOS)
     @Environment(\.isLuminanceReduced) private var isLuminanceReduced
+    #else
+    private let isLuminanceReduced = false
+    #endif
 
     var body: some View {
         GeometryReader { proxy in
@@ -58,12 +67,12 @@ struct DialView: View {
                         .frame(width: size.width, height: size.height)
                         .blendMode(.screen)
                         .opacity(0.86)
-                    if let garment {
-                        Image(decorative: garment, scale: 1)
+                    ForEach(pieces) { piece in
+                        Image(decorative: piece.image, scale: 1)
                             .resizable()
                             .scaledToFit()
-                            .frame(width: size.width * 0.43, height: size.height * 0.24)
-                            .position(x: pivot.x, y: size.height * 0.797)
+                            .frame(width: size.width * piece.id.widthFraction, height: size.height * piece.id.heightFraction)
+                            .position(x: size.width * piece.placement.x, y: size.height * piece.placement.y)
                     }
                 }
 
