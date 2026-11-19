@@ -32,21 +32,29 @@ enum WardrobePerfSeedService {
         let seedImageSize = boundedInt(parsedInt(after: seedImageSizeFlag, in: arguments) ?? 512, min: 200, max: 2048)
         let imageDirectory = parsedString(after: imageDirFlag, in: arguments)
         let shouldReset = arguments.contains(resetFlag)
+        let isInMemory = modelContext.container.configurations.allSatisfy(\.isStoredInMemoryOnly)
 
         if shouldReset {
             softDeleteExistingPerfItems(modelContext: modelContext)
         }
 
         let sourceImages = loadSourceImages(from: imageDirectory, maxDimension: CGFloat(seedImageSize))
-        let fallbackImages = sourceImages.isEmpty
-            ? (0..<imagesPerItem).map { makeFallbackImage(index: $0, dimension: CGFloat(seedImageSize)) }
-            : sourceImages
-        guard !fallbackImages.isEmpty else {
-            AppLogger.error("WardrobePerfSeedService: no source image available")
-            return true
-        }
-        let seedImagePaths = fallbackImages.compactMap { image in
-            ImageManager.shared.saveImage(image, context: modelContext, triggerImageSync: false)
+        var seedImagePaths: [String] = []
+        if sourceImages.isEmpty {
+            // 滑动会遇到不同缩略图；逐张保存，避免压测准备时同时持有所有位图。
+            let sampleCount = isInMemory ? min(128, max(1, count)) : imagesPerItem
+            for index in 0..<sampleCount {
+                let path = autoreleasepool {
+                    let image = makeFallbackImage(index: index, dimension: CGFloat(seedImageSize))
+                    return ImageManager.shared.saveImage(image, context: modelContext, triggerImageSync: false)
+                }
+                if let path { seedImagePaths.append(path) }
+                if index.isMultiple(of: 8) { await Task.yield() }
+            }
+        } else {
+            seedImagePaths = sourceImages.compactMap {
+                ImageManager.shared.saveImage($0, context: modelContext, triggerImageSync: false)
+            }
         }
 
         for index in 0..<count {
@@ -92,7 +100,7 @@ enum WardrobePerfSeedService {
             modelContext.insert(clothing)
 
             if index % 50 == 49 {
-                try? modelContext.save()
+                if !isInMemory { try? modelContext.save() }
                 await Task.yield()
             }
         }
@@ -219,6 +227,29 @@ enum WardrobePerfSeedService {
                 at: CGPoint(x: (targetSize.width - labelSize.width) / 2, y: (targetSize.height - labelSize.height) / 2),
                 withAttributes: attributes
             )
+        }
+    }
+}
+#endif
+
+#if DEBUG && targetEnvironment(simulator)
+/// 先写完内存中的裙装，再挂载实际导航和衣橱，避免把启动维护计入滑动样本。
+struct WardrobePerformanceEntry: View {
+    @Environment(\.modelContext) private var modelContext
+    @State private var ready = false
+
+    var body: some View {
+        Group {
+            if ready {
+                MainTabView()
+            } else {
+                ProgressView()
+            }
+        }
+        .task {
+            guard !ready, modelContext.container.configurations.allSatisfy(\.isStoredInMemoryOnly) else { return }
+            _ = await WardrobePerfSeedService.seedIfRequested(modelContext: modelContext)
+            ready = true
         }
     }
 }

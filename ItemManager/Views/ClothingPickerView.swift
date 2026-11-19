@@ -32,24 +32,21 @@ struct ClothingPickerView: View {
                         dismiss()
                     } label: {
                         HStack(spacing: 12) {
-                            // Thumbnail
-                            if let firstPath = clothing.imagePaths.first,
-                               let uiImage = ImageManager.shared.loadImage(fileName: firstPath) {
-                                Image(uiImage: uiImage)
-                                    .resizable()
-                                    .scaledToFill()
-                                    .frame(width: 50, height: 50)
-                                    .clipShape(RoundedRectangle(cornerRadius: 8))
-                            } else {
-                                RoundedRectangle(cornerRadius: 8)
-                                    .fill(Color.gray.opacity(0.2))
-                                    .frame(width: 50, height: 50)
-                                    .overlay {
-                                        Image(systemName: "tshirt")
-                                            .foregroundStyle(.gray)
-                                    }
+                            let placeholder = Color.gray.opacity(0.2).overlay {
+                                Image(systemName: "tshirt").foregroundStyle(.gray)
                             }
-                            
+                            Group {
+                                if let path = clothing.imagePaths.first {
+                                    AsyncDownsampledImage(fileName: path, targetSize: CGSize(width: 50, height: 50)) { image in
+                                        Image(uiImage: image).resizable().scaledToFill()
+                                    } placeholder: { placeholder }
+                                } else {
+                                    placeholder
+                                }
+                            }
+                            .frame(width: 50, height: 50)
+                            .clipShape(RoundedRectangle(cornerRadius: 8))
+
                             VStack(alignment: .leading, spacing: 4) {
                                 Text(clothing.name.isEmpty ? "未命名" : clothing.name)
                                     .font(.body)

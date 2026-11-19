@@ -15,8 +15,11 @@ struct AsyncDownsampledImage<Content: View, Placeholder: View>: View {
     let content: (UIImage) -> Content
     let placeholder: () -> Placeholder
     
-    @State private var image: UIImage?
-    @State private var isLoading = true
+    private struct Request: Equatable {
+        let fileName: String
+        let size: CGSize
+    }
+    @State private var loaded: (request: Request, image: UIImage)?
     
     init(
         fileName: String,
@@ -31,29 +34,22 @@ struct AsyncDownsampledImage<Content: View, Placeholder: View>: View {
     }
     
     var body: some View {
+        let request = Request(fileName: fileName, size: targetSize)
         Group {
-            if let image = image {
-                content(image)
+            if let loaded, loaded.request == request {
+                content(loaded.image)
             } else {
                 placeholder()
             }
         }
-        .task(id: fileName) {
-            // Check in-memory cache first (fast path)
-            if let cached = await ImageManager.shared.cachedImage(fileName: fileName, targetSize: targetSize) {
-                self.image = cached
-                self.isLoading = false
+        .task(id: request) {
+            if let cached = ImageManager.shared.cachedImage(fileName: fileName, targetSize: targetSize) {
+                loaded = (request, cached)
                 return
             }
-            
-            // Load asynchronously
-            let loadedImage = await ImageManager.shared.loadImageAsync(fileName: fileName, targetSize: targetSize)
-            
-            // Update UI on MainActor
-            withAnimation(.easeIn(duration: 0.2)) {
-                self.image = loadedImage
-                self.isLoading = false
-            }
+            guard let image = await ImageManager.shared.loadImageAsync(fileName: fileName, targetSize: targetSize),
+                  !Task.isCancelled else { return }
+            withAnimation(.easeIn(duration: 0.2)) { loaded = (request, image) }
         }
     }
 }

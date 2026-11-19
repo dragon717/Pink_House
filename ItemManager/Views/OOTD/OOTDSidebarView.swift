@@ -385,19 +385,18 @@ struct OutfitCard: View {
             HStack(spacing: 12) {
                 // Thumbnail
                 Group {
-                    if outfit.shouldUseStoredSnapshot,
-                       let snapshotPath = outfit.snapshotPath,
-                       let uiImage = ImageManager.shared.loadImage(fileName: snapshotPath) {
-                        Image(uiImage: uiImage)
-                            .resizable()
-                            .scaledToFill()
+                    let placeholder = ZStack {
+                        Color(uiColor: .tertiarySystemFill)
+                        Image(systemName: "tshirt")
+                            .font(.system(size: 24))
+                            .foregroundStyle(.tertiary)
+                    }
+                    if outfit.shouldUseStoredSnapshot, let path = outfit.snapshotPath {
+                        AsyncDownsampledImage(fileName: path, targetSize: CGSize(width: 60, height: 60)) { image in
+                            Image(uiImage: image).resizable().scaledToFill()
+                        } placeholder: { placeholder }
                     } else {
-                        ZStack {
-                            Color(uiColor: .tertiarySystemFill)
-                            Image(systemName: "tshirt")
-                                .font(.system(size: 24))
-                                .foregroundStyle(.tertiary)
-                        }
+                        placeholder
                     }
                 }
                 .frame(width: 60, height: 60)

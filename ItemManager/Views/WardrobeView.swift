@@ -10,21 +10,6 @@ import SwiftData
 import UniformTypeIdentifiers
 import UIKit
 
-private struct WardrobeClothingRevision: Hashable {
-    let id: UUID
-    let updatedAt: Date
-    let lastModified: Date
-    let deletedAt: Date?
-    let sortIndex: Int
-    let reservationKind: ClothingReservationKind
-}
-
-private struct WardrobeFilterNamedRevision: Hashable {
-    let id: UUID
-    let name: String
-    let lastModified: Date
-}
-
 private struct WardrobeFilterSignature: Hashable {
     let searchText: String
     let selectedTagIDs: [UUID]
@@ -366,7 +351,7 @@ enum WardrobeFilterEngine {
     }
 }
 
-private struct WardrobeVisibleItemFramePreferenceKey: PreferenceKey {
+struct WardrobeVisibleItemFramePreferenceKey: PreferenceKey {
     static var defaultValue: [UUID: CGRect] = [:]
 
     static func reduce(value: inout [UUID: CGRect], nextValue: () -> [UUID: CGRect]) {
@@ -560,7 +545,7 @@ private struct BatchEditDraft: Equatable {
     }
 }
 
-struct WardrobeView: View {
+struct WardrobeContentView: View {
     @Binding var searchText: String
     @Binding var isSelectionMode: Bool
     @Binding var isEditing: Bool
@@ -568,9 +553,12 @@ struct WardrobeView: View {
     @Environment(\.modelContext) private var modelContext
     @Environment(ThemeManager.self) private var themeManager
     @Environment(\.colorScheme) private var colorScheme
-    @Query private var clothings: [Clothing]
-    @Query private var filterBrands: [Brand]
-    @Query private var filterTags: [Tag]
+    let clothings: [Clothing]
+    let clothingRevisions: [WardrobeClothingRevision]
+    let namedRevisions: [WardrobeFilterNamedRevision]
+    let sourceGeneration: UInt64
+    @State private var displayedGeneration: UInt64?
+    @State private var displayedStatus: DepositStatusFilter?
     @SceneStorage("WardrobeView.showStats") private var showStats = true
     @State private var hasShownStatsRulePrompt = false
     @State private var isShowingStatsRuleHint = false
@@ -592,7 +580,6 @@ struct WardrobeView: View {
     // Edit Mode States
     @State private var selectedItemIDs: Set<UUID> = []
     @State private var editableClothings: [Clothing] = []
-    @State private var draggingItem: Clothing?
     
     // Batch Actions States
     @State private var showingDeleteAlert = false
@@ -631,10 +618,6 @@ struct WardrobeView: View {
     @State private var showingMarkFinalPaymentPaidAlert = false
     
     // Auto-scroll
-    @State private var visibleItemIDs: Set<UUID> = []
-    @State private var viewportSize: CGSize = .zero
-    @State private var autoScrollTask: Task<Void, Never>?
-    @State private var visibleItemFrameUpdateTask: Task<Void, Never>?
     @State private var layoutPrefetchTask: Task<Void, Never>?
     @State private var statsAutoCollapseCoordinator = WardrobeStatsAutoCollapseCoordinator()
     
@@ -658,8 +641,13 @@ struct WardrobeView: View {
     let filterDescription: String?
     let onClearFilter: (() -> Void)?
 
+    private var displayedStatusIsCurrent: Bool {
+        displayedStatus == depositStatusFilter && displayedGeneration == sourceGeneration
+    }
+
     private var filteredClothings: [Clothing] {
-        ClothingFilterService.filterByDepositStatus(cachedFilteredClothings, filter: depositStatusFilter)
+        if displayedStatusIsCurrent { return cachedFilteredClothings }
+        return ClothingFilterService.filterByDepositStatus(cachedFilteredClothings, filter: depositStatusFilter)
     }
 
     private var filteredStatsSummary: WardrobeStatsSummary {
@@ -671,6 +659,7 @@ struct WardrobeView: View {
     }
 
     private var displayedEditableClothings: [Clothing] {
+        if displayedStatusIsCurrent { return editableClothings }
         let visibleIDs = Set(filteredClothings.map(\.id))
         return editableClothings.filter { visibleIDs.contains($0.id) }
     }
@@ -691,15 +680,19 @@ struct WardrobeView: View {
          depositStatusFilter: DepositStatusFilter,
          filterDescription: String? = nil,
          onClearFilter: (() -> Void)? = nil,
+         clothings: [Clothing],
+         clothingRevisions: [WardrobeClothingRevision],
+         sourceGeneration: UInt64,
+         namedRevisions: [WardrobeFilterNamedRevision],
          onSelectClothing: @escaping (Clothing) -> Void) {
         _searchText = searchText
         _isSelectionMode = isSelectionMode
         _isEditing = isEditing
         self.sortOption = sortOption
-        var descriptor = FetchDescriptor<Clothing>(predicate: #Predicate<Clothing> { $0.deletedAt == nil },
-                                                  sortBy: sortOption.sortDescriptors)
-        descriptor.relationshipKeyPathsForPrefetching = [\Clothing.accessoryItems, \Clothing.brand, \Clothing.tags]
-        _clothings = Query(descriptor)
+        self.clothings = clothings
+        self.sourceGeneration = sourceGeneration
+        self.clothingRevisions = clothingRevisions
+        self.namedRevisions = namedRevisions
         self.viewLayout = viewLayout
         _cachedGridColumns = State(initialValue: Self.makeGridColumns(for: viewLayout))
         _cachedWardrobeThemeDescriptor = State(initialValue: ThemeSkinManager.shared.descriptor(for: .wardrobeItemCard))
@@ -748,8 +741,7 @@ struct WardrobeView: View {
     }
     
     @ViewBuilder
-    private func clothingItemView(clothing: Clothing, firstFilteredID: UUID?) -> some View {
-        let snapshot = cellSnapshot(for: clothing)
+    private func clothingItemView(clothing: Clothing, snapshot: WardrobeCellSnapshot, firstFilteredID: UUID?) -> some View {
         if viewLayout == .grid6 {
             attachVisibleItemFrameReporter(for: clothing) {
                 guideSelectionAnchor(for: clothing, firstFilteredID: firstFilteredID) {
@@ -847,28 +839,20 @@ struct WardrobeView: View {
 
     @MainActor
     private func deduplicatedClothingsForDisplay(from source: [Clothing]) -> [Clothing] {
-        var clothingByID: [UUID: Clothing] = [:]
         var firstIndexByID: [UUID: Int] = [:]
-        var duplicateCount = 0
-
-        for (index, clothing) in source.enumerated() {
+        firstIndexByID.reserveCapacity(source.count)
+        var result: [Clothing] = []
+        result.reserveCapacity(source.count)
+        for clothing in source {
             let id = clothing.id
-            if let existing = clothingByID[id] {
-                duplicateCount += 1
-                clothingByID[id] = preferredClothing(existing, clothing)
+            if let index = firstIndexByID[id] {
+                result[index] = preferredClothing(result[index], clothing)
             } else {
-                clothingByID[id] = clothing
-                firstIndexByID[id] = index
+                firstIndexByID[id] = result.count
+                result.append(clothing)
             }
         }
-
-        if duplicateCount > 0 {
-            print("WardrobeView: Deduplicated \(duplicateCount) duplicate clothing row(s) from iCloud/restore results.")
-        }
-
-        return clothingByID.values.sorted { lhs, rhs in
-            firstIndexByID[lhs.id, default: Int.max] < firstIndexByID[rhs.id, default: Int.max]
-        }
+        return result
     }
 
     @MainActor
@@ -928,18 +912,8 @@ struct WardrobeView: View {
             depositStatusFilterRawValue: depositStatusFilter.rawValue,
             sortOptionRawValue: sortOption.rawValue,
             preferredBrandID: preferredBrandID,
-            clothingRevisions: clothings.map { clothing in
-                WardrobeClothingRevision(
-                    id: clothing.id,
-                    updatedAt: clothing.updatedAt,
-                    lastModified: clothing.lastModified,
-                    deletedAt: clothing.deletedAt,
-                    sortIndex: clothing.sortIndex,
-                    reservationKind: clothing.reservationKind
-                )
-            },
-            namedRevisions: filterBrands.map { WardrobeFilterNamedRevision(id: $0.id, name: $0.name, lastModified: $0.lastModified) } +
-                filterTags.map { WardrobeFilterNamedRevision(id: $0.id, name: $0.name, lastModified: $0.lastModified) },
+            clothingRevisions: clothingRevisions,
+            namedRevisions: namedRevisions,
             storageCabinets: storageSettings.cabinets
         )
     }
@@ -997,7 +971,6 @@ struct WardrobeView: View {
             }
         }
         .coordinateSpace(name: "wardrobeViewport")
-        .onGeometryChange(for: CGSize.self) { $0.size } action: { viewportSize = $0 }
         .containerAdaptiveColors(background: .ultraThinMaterial)
         .sheet(item: $itemToEdit) { clothing in
             NavigationStack {
@@ -1015,7 +988,6 @@ struct WardrobeView: View {
                     }
                 } else {
                     saveOrder()
-                    visibleItemIDs.removeAll()
                     if !(isSelectionMode && (sortOption == .custom || isEditing)) {
                         editableClothings = []
                     }
@@ -1028,9 +1000,6 @@ struct WardrobeView: View {
                     }
                 } else {
                     selectedItemIDs.removeAll()
-                    if !isEditing {
-                        visibleItemIDs.removeAll()
-                    }
                     if (sortOption == .custom || isEditing) && !isEditing {
                         saveOrder()
                         editableClothings = []
@@ -1065,8 +1034,6 @@ struct WardrobeView: View {
                 resetStatsScrollState(expand: true)
             }
             .onDisappear {
-                visibleItemFrameUpdateTask?.cancel()
-                visibleItemFrameUpdateTask = nil
                 layoutPrefetchTask?.cancel()
                 layoutPrefetchTask = nil
                 statsRuleHintTask?.cancel()
@@ -1436,75 +1403,54 @@ struct WardrobeView: View {
         isEditing || (isSelectionMode && sortOption == .custom)
     }
 
+    @ViewBuilder
     private var gridWardrobeView: some View {
-        ScrollViewReader { proxy in
-            let filtered = filteredClothings
-            let displayed = isReorderTrackingEnabled ? displayedEditableClothings : filtered
-            let firstFilteredID = filtered.first?.id
-            ZStack {
-                gridScrollContent(displayed: displayed, firstFilteredID: firstFilteredID)
-
-                if isEditing {
-                    VStack {
-                        Color.clear.frame(height: 80)
-                            .contentShape(Rectangle())
-                            .onDrop(of: [UTType.text], delegate: ScrollDropDelegate(
-                                onEnter: { startAutoScroll(up: true, proxy: proxy) },
-                                onExit: { stopAutoScroll() }
-                            ))
-                        Spacer()
-                        Color.clear.frame(height: 80)
-                            .contentShape(Rectangle())
-                            .onDrop(of: [UTType.text], delegate: ScrollDropDelegate(
-                                onEnter: { startAutoScroll(up: false, proxy: proxy) },
-                                onExit: { stopAutoScroll() }
-                            ))
+        let filtered = filteredClothings
+        let firstID = filtered.first?.id
+        let stats = statsSection
+        if isReorderTrackingEnabled {
+            let displayed = displayedEditableClothings
+            let byID = Dictionary(uniqueKeysWithValues: displayed.map { ($0.id, $0) })
+            let original = WardrobeDragOrder(ids: displayed.map(\.id), selection: selectedItemIDs)
+            WardrobeReorderGrid(original: original, selection: selectedItemIDs, edgeScrolling: isEditing) { order in
+                replaceVisibleOrder(order.applying(to: displayed))
+            } content: { order, actions in
+                gridScrollBody(isEmpty: displayed.isEmpty, stats: stats) {
+                    ForEach(order, id: \.self) { id in
+                        ZStack {
+                            if let clothing = byID[id] {
+                                wardrobeGridCell(for: clothing, firstFilteredID: firstID, actions: actions)
+                            }
+                        }
                     }
-                    .allowsHitTesting(true)
+                }
+            }
+        } else {
+            gridScrollBody(isEmpty: filtered.isEmpty, stats: stats) {
+                ForEach(filtered) { clothing in
+                    wardrobeGridCell(for: clothing, firstFilteredID: firstID, actions: nil)
                 }
             }
         }
     }
 
-    @ViewBuilder
-    private func gridScrollContent(displayed: [Clothing], firstFilteredID: UUID?) -> some View {
-        if isReorderTrackingEnabled {
-            gridScrollBody(displayed: displayed, firstFilteredID: firstFilteredID)
-                .onDrop(of: [UTType.text], isTargeted: nil) { _ in
-                    self.draggingItem = nil
-                    return true
-                }
-                .onPreferenceChange(WardrobeVisibleItemFramePreferenceKey.self) { frames in
-                    scheduleVisibleItemFrameUpdate(frames)
-                }
-        } else {
-            gridScrollBody(displayed: displayed, firstFilteredID: firstFilteredID)
-        }
-    }
-
-    private func gridScrollBody(displayed: [Clothing], firstFilteredID: UUID?) -> some View {
+    private func gridScrollBody(isEmpty: Bool, stats: some View, @ViewBuilder rows: () -> some View) -> some View {
         ZStack(alignment: .top) {
             ScrollView {
                 statsScrollObserver()
-
-                LazyVGrid(columns: gridColumns, spacing: viewLayout == .grid6 ? 2 : 16) {
-                    ForEach(displayed) { clothing in
-                        wardrobeGridCell(for: clothing, firstFilteredID: firstFilteredID)
-                    }
-                }
-                .animation(isEditing ? .default : nil, value: editableClothings)
+                LazyVGrid(columns: gridColumns, spacing: viewLayout == .grid6 ? 2 : 16, content: rows)
                 .padding(.horizontal, gridHorizontalPadding)
                 .padding(.top, statsContentReservedHeight + 8)
-                .padding(.bottom, displayed.isEmpty ? 0 : 100)
+                .padding(.bottom, isEmpty ? 0 : 100)
 
-                if displayed.isEmpty {
+                if isEmpty {
                     wardrobeEmptyState
                         .padding(.top, 18)
                         .padding(.bottom, 100)
                 }
             }
 
-            statsSection
+            stats
                 .frame(height: gridStatsReservedHeight, alignment: .top)
                 .padding(.horizontal, gridHorizontalPadding)
                 .zIndex(1)
@@ -1540,10 +1486,10 @@ struct WardrobeView: View {
     }
 
     @ViewBuilder
-    private func wardrobeGridCell(for clothing: Clothing, firstFilteredID: UUID?) -> some View {
+    private func wardrobeGridCell(for clothing: Clothing, firstFilteredID: UUID?, actions: WardrobeGridDragActions?) -> some View {
         let snapshot = cellSnapshot(for: clothing)
         let cell = ZStack(alignment: .topTrailing) {
-            clothingItemView(clothing: clothing, firstFilteredID: firstFilteredID)
+            clothingItemView(clothing: clothing, snapshot: snapshot, firstFilteredID: firstFilteredID)
 
             if isSelectionMode {
                 Image(systemName: selectedItemIDs.contains(clothing.id) ? "checkmark.circle.fill" : "circle")
@@ -1566,14 +1512,10 @@ struct WardrobeView: View {
         }
         .buttonStyle(.plain)
         .contentShape(Rectangle())
+        .accessibilityIdentifier("wardrobe.item.\(clothing.id.uuidString)")
 
-        if isReorderTrackingEnabled {
-            button
-                .onDrag {
-                    self.draggingItem = clothing
-                    return NSItemProvider(object: clothing.id.uuidString as NSString)
-                }
-                .onDrop(of: [UTType.text], delegate: DropViewDelegate(item: clothing, items: $editableClothings, draggingItem: $draggingItem, isEditing: true, selectedItemIDs: selectedItemIDs))
+        if let actions {
+            button.wardrobeReorderGesture(for: clothing.id, actions: actions)
         } else if isSelectionMode {
             button
         } else {
@@ -1587,9 +1529,9 @@ struct WardrobeView: View {
     }
     
     private var isAllSelectedInView: Bool {
-        let displayedIDs = Set(filteredClothings.map { $0.id })
-        guard !displayedIDs.isEmpty else { return false }
-        return selectedItemIDs.isSuperset(of: displayedIDs)
+        let rows = filteredClothings
+        guard !rows.isEmpty, selectedItemIDs.count >= rows.count else { return false }
+        return rows.allSatisfy { selectedItemIDs.contains($0.id) }
     }
     
     private func toggleSelectAll() {
@@ -2025,7 +1967,7 @@ struct WardrobeView: View {
     }
     
     private func saveOrder() {
-        for (index, clothing) in editableClothings.enumerated() {
+        for (index, clothing) in editableClothings.enumerated() where clothing.sortIndex != index {
             clothing.sortIndex = index
         }
         try? modelContext.save()
@@ -2034,46 +1976,6 @@ struct WardrobeView: View {
     /// 更新衣物数量缓存，用于魔法任务进度实时显示
     private func updateClothingCountCache() {
         FeatureUnlockManager.shared.refreshClothingCountCache(from: modelContext, reason: "wardrobe")
-    }
-    
-    // MARK: - Auto Scroll Logic
-    private func startAutoScroll(up: Bool, proxy: ScrollViewProxy) {
-        stopAutoScroll()
-        autoScrollTask = Task { @MainActor in
-            while !Task.isCancelled {
-                performScroll(up: up, proxy: proxy)
-                try? await Task.sleep(nanoseconds: 200_000_000) // 0.2s
-            }
-        }
-    }
-    
-    private func stopAutoScroll() {
-        autoScrollTask?.cancel()
-        autoScrollTask = nil
-    }
-    
-    private func performScroll(up: Bool, proxy: ScrollViewProxy) {
-        guard !visibleItemIDs.isEmpty, !editableClothings.isEmpty else { return }
-        
-        let visibleIndices = editableClothings.indices.filter { visibleItemIDs.contains(editableClothings[$0].id) }
-        guard !visibleIndices.isEmpty else { return }
-        
-        if up {
-            if let minIndex = visibleIndices.min(), minIndex > 0 {
-                // Scroll to the item just above the current view
-                let targetIndex = max(0, minIndex - 3) // Jump a bit more for smoother feel in grid
-                withAnimation {
-                    proxy.scrollTo(editableClothings[targetIndex].id, anchor: .top)
-                }
-            }
-        } else {
-            if let maxIndex = visibleIndices.max(), maxIndex < editableClothings.count - 1 {
-                let targetIndex = min(editableClothings.count - 1, maxIndex + 3)
-                withAnimation {
-                    proxy.scrollTo(editableClothings[targetIndex].id, anchor: .bottom)
-                }
-            }
-        }
     }
     
     private var statsSection: some View {
@@ -2301,13 +2203,19 @@ struct WardrobeView: View {
             if isEditing {
                 var visible = displayedEditableClothings
                 visible.move(fromOffsets: from, toOffset: to)
-                let visibleIDs = Set(visible.map(\.id))
-                var reordered = visible.makeIterator()
-                editableClothings = editableClothings.map {
-                    visibleIDs.contains($0.id) ? (reordered.next() ?? $0) : $0
-                }
+                replaceVisibleOrder(visible)
             }
         }
+    }
+
+    private func replaceVisibleOrder(_ ordered: [Clothing]) {
+        if ordered.count == editableClothings.count {
+            editableClothings = ordered
+            return
+        }
+        let visibleIDs = Set(ordered.map(\.id))
+        var rows = ordered.makeIterator()
+        editableClothings = editableClothings.map { visibleIDs.contains($0.id) ? (rows.next() ?? $0) : $0 }
     }
 
     private var wardrobeEmptyState: some View {
@@ -2640,6 +2548,8 @@ struct WardrobeView: View {
         let clothingByID = projection.clothingByID
         let resolvedClothings = result.ids.compactMap { clothingByID[$0] }
 
+        displayedStatus = depositStatusFilter
+        displayedGeneration = sourceGeneration
         cachedFilteredClothings = resolvedClothings
         // 只预建首屏，其余卡片在显示时生成快照。
         var cellSnapshots = sourceChanged ? [:] : cellSnapshotCache
@@ -2724,25 +2634,7 @@ struct WardrobeView: View {
         )
     }
 
-    private func scheduleVisibleItemFrameUpdate(_ frames: [UUID: CGRect]) {
-        guard isReorderTrackingEnabled else {
-            visibleItemFrameUpdateTask?.cancel()
-            visibleItemFrameUpdateTask = nil
-            return
-        }
 
-        visibleItemFrameUpdateTask?.cancel()
-        visibleItemFrameUpdateTask = Task { @MainActor in
-            try? await Task.sleep(nanoseconds: 2_000_000_000)
-            guard !Task.isCancelled, isReorderTrackingEnabled else { return }
-
-            let expandedViewportBounds = CGRect(origin: .zero, size: viewportSize).insetBy(dx: -32, dy: -160)
-            let visibleIDs = frames.compactMap { id, frame in
-                expandedViewportBounds.intersects(frame) ? id : nil
-            }
-            visibleItemIDs = Set(visibleIDs)
-        }
-    }
 }
 
 struct WardrobeStatsView: View {
@@ -2942,103 +2834,6 @@ struct WardrobeStatsView: View {
                 .frame(height: 28) // 固定数值行高度
         }
         .frame(maxWidth: .infinity)
-    }
-}
-
-struct DropViewDelegate: DropDelegate {
-    let item: Clothing
-    @Binding var items: [Clothing]
-    @Binding var draggingItem: Clothing?
-    var isEditing: Bool = true
-    var selectedItemIDs: Set<UUID> = []
-    
-    func performDrop(info: DropInfo) -> Bool {
-        self.draggingItem = nil
-        return true
-    }
-    
-    func dropUpdated(info: DropInfo) -> DropProposal? {
-        return DropProposal(operation: .move)
-    }
-    
-    func dropEntered(info: DropInfo) {
-        guard isEditing else { return }
-        guard let draggingItem = draggingItem else { return }
-        
-        // 如果当前拖拽项和目标项相同，不做处理
-        if draggingItem.id == item.id { return }
-        
-        // 检查是否是多选拖拽
-        // 条件：拖拽项在选中列表中，且选中列表包含多个项目
-        if selectedItemIDs.contains(draggingItem.id) && selectedItemIDs.count > 1 {
-            handleMultiSelectionDrop(targetItem: item)
-        } else {
-            handleSingleItemDrop(targetItem: item, draggingItem: draggingItem)
-        }
-    }
-    
-    private func handleSingleItemDrop(targetItem: Clothing, draggingItem: Clothing) {
-        guard let fromIndex = items.firstIndex(where: { $0.id == draggingItem.id }),
-              let toIndex = items.firstIndex(where: { $0.id == targetItem.id }) else { return }
-        
-        if fromIndex != toIndex {
-            withAnimation(.default) {
-                let fromItem = items.remove(at: fromIndex)
-                items.insert(fromItem, at: toIndex)
-            }
-        }
-    }
-    
-    private func handleMultiSelectionDrop(targetItem: Clothing) {
-        // 如果目标项也是选中项之一，则不进行重排（因为它们是一体的）
-        if selectedItemIDs.contains(targetItem.id) { return }
-        
-        guard items.contains(where: { $0.id == targetItem.id }) else { return }
-        
-        // 1. 提取所有选中的项目，并保持它们在原数组中的相对顺序（如果需要保持相对顺序）
-        // 或者简单地按当前 items 中的顺序提取
-        let selectedItems = items.filter { selectedItemIDs.contains($0.id) }
-        
-        // 2. 验证所有选中项都找到了
-        guard selectedItems.count == selectedItemIDs.count else { return }
-        
-        withAnimation(.default) {
-            // 3. 从数组中移除所有选中项
-            items.removeAll { selectedItemIDs.contains($0.id) }
-            
-            // 4. 计算新的插入索引
-            // 注意：因为移除了元素，targetIndex 可能需要调整
-            // 重新获取目标项在移除后的数组中的索引
-            if let newTargetIndex = items.firstIndex(where: { $0.id == targetItem.id }) {
-                // 插入到目标项位置（挤占目标项，目标项后移）
-                items.insert(contentsOf: selectedItems, at: newTargetIndex)
-            } else {
-                // 如果找不到目标项（理论上不应该发生，除非目标项也被删了），追加到末尾
-                items.append(contentsOf: selectedItems)
-            }
-        }
-    }
-}
-
-struct ScrollDropDelegate: DropDelegate {
-    let onEnter: () -> Void
-    let onExit: () -> Void
-
-    func dropEntered(info: DropInfo) {
-        onEnter()
-    }
-
-    func dropExited(info: DropInfo) {
-        onExit()
-    }
-
-    func performDrop(info: DropInfo) -> Bool {
-        onExit()
-        return false
-    }
-
-    func dropUpdated(info: DropInfo) -> DropProposal? {
-        return DropProposal(operation: .move)
     }
 }
 

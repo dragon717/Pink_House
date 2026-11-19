@@ -1248,6 +1248,7 @@ struct HomeView: View {
                 }
             }
         }
+        .accessibilityIdentifier("wardrobe.moreActions")
     }
 
     private var storageFilterConfig: ClothingFilterService.FilterConfig {

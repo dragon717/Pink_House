@@ -22,7 +22,8 @@ struct OOTDCutoutListView: View {
     @State private var displayItems: [CutoutItem] = []
     
     // Swipe Selection States
-    @State private var itemFrames: [UUID: CGRect] = [:]
+    private final class FrameCache { var frames: [UUID: CGRect] = [:] }
+    @State private var frameCache = FrameCache()
     @State private var isDraggingSelection = false
     @State private var dragInitialSelectionState: Bool? = nil // true: selecting, false: deselecting
     @State private var draggedItems = Set<UUID>() // Items touched in current drag
@@ -307,12 +308,14 @@ struct OOTDCutoutListView: View {
                         
                         ForEach(displayItems) { item in
                             menuForItem(item)
-                                .background(
-                                    GeometryReader { geo in
-                                        Color.clear
-                                            .preference(key: ItemFrameKey.self, value: [item.id: geo.frame(in: .named("gridSpace"))])
+                                .background {
+                                    if isEditing {
+                                        GeometryReader { geo in
+                                            Color.clear.preference(key: ItemFrameKey.self,
+                                                value: [item.id: geo.frame(in: .named("gridSpace"))])
+                                        }
                                     }
-                                )
+                                }
                         }
                     }
                     .padding(isLandscape && !isExpanded ? 8 : 16)
@@ -320,7 +323,7 @@ struct OOTDCutoutListView: View {
                 }
                 .coordinateSpace(name: "gridSpace")
                 .onPreferenceChange(ItemFrameKey.self) { frames in
-                    itemFrames = frames
+                    frameCache.frames = frames
                 }
                 .gesture(
                     isEditing ? DragGesture(minimumDistance: 10, coordinateSpace: .named("gridSpace"))
@@ -658,7 +661,7 @@ struct OOTDCutoutListView: View {
         
         // Find which item is under the drag location
         // Optimized: only check if we haven't processed it yet or if we need to set initial state
-        for (id, frame) in itemFrames {
+        for (id, frame) in frameCache.frames {
             if frame.contains(location) {
                 // If this is the first item touched, determine the target state (select or deselect)
                 if dragInitialSelectionState == nil {

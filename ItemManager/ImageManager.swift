@@ -148,6 +148,7 @@ class ImageManager {
         AppLogger.info("Memory warning received, clearing image cache")
         memoryCache.removeAllObjects()
         cacheKeysByTargetBucket.removeAll()
+        for task in inFlightImageLoads.values { task.cancel() }
         inFlightImageLoads.removeAll()
     }
 
@@ -175,6 +176,15 @@ class ImageManager {
         if let cached = cachedImagesDirectory {
             return cached
         }
+
+        #if DEBUG && targetEnvironment(simulator)
+        if CommandLine.arguments.contains("--in-memory-wardrobe-perf") {
+            let local = localImagesDirectory
+            cachedImagesDirectory = local
+            cachedICloudAvailability = false
+            return local
+        }
+        #endif
 
         // 使用 iCloud Documents 实现图片自动同步
         // 优先使用 iCloud Documents，如果不可用则回退到本地 Documents
@@ -776,30 +786,26 @@ class ImageManager {
 
         if let inFlight = inFlightImageLoads[cacheKeyString] {
             let image = await inFlight.value
-            if Task.isCancelled { return nil }
+            if Task.isCancelled || inFlight.isCancelled { return nil }
             return image
         }
         
         // Capture URL on MainActor
         let fileURL = imagesDirectory.appendingPathComponent(fileName)
-        let fileManager = FileManager.default
-        
-        // 检查文件是否存在，如果不存在可能是 iCloud 文件尚未下载
-        if !fileManager.fileExists(atPath: fileURL.path) && isICloudAvailable {
-            // 尝试触发下载
-            let success = await downloadFileIfNeeded(fileName: fileName)
-            if !success {
-                return nil
-            }
-            // 等待一小段时间让下载开始
-            try? await Task.sleep(nanoseconds: 100_000_000) // 0.1秒
-        }
-        
-        // Load in background
+        let usesCloud = isICloudAvailable
         let scale = UIScreen.main.scale
         let thumbnailURL = targetSize.map { thumbnailFileURL(fileName: fileName, targetSize: $0) }
         let loadTask = Task.detached(priority: priority) { () -> UIImage? in
-            await Self.decodeImageFile(
+            // 同一张图的磁盘检查、云端下载请求和解码一起去重。
+            if usesCloud, !FileManager.default.fileExists(atPath: fileURL.path) {
+                do {
+                    try FileManager.default.startDownloadingUbiquitousItem(at: fileURL)
+                    try await Task.sleep(for: .milliseconds(100))
+                } catch {
+                    return nil
+                }
+            }
+            return await Self.decodeImageFile(
                 fileURL: fileURL,
                 targetSize: targetSize,
                 scale: scale,
@@ -807,18 +813,18 @@ class ImageManager {
             )
         }
         inFlightImageLoads[cacheKeyString] = loadTask
+        registerCacheKey(cacheKeyString, targetSize: targetSize)
         let image = await loadTask.value
+        guard inFlightImageLoads[cacheKeyString] == loadTask else { return nil }
         inFlightImageLoads[cacheKeyString] = nil
-
-        if Task.isCancelled { return nil }
         
         // Cache back on MainActor
         if let image = image {
             cacheImage(image, forKey: cacheKey)
-            registerCacheKey(cacheKeyString, targetSize: targetSize)
+        } else if let targetSize {
+            cacheKeysByTargetBucket[Self.targetBucket(targetSize)]?.remove(cacheKeyString)
         }
-        
-        return image
+        return Task.isCancelled ? nil : image
     }
 
     func prefetchImages(

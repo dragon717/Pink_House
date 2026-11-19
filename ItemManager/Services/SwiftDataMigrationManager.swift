@@ -146,6 +146,12 @@ class SwiftDataMigrationManager: ObservableObject {
     /// 这是主要的入口方法，应用启动时调用
     func createModelContainer() throws -> ModelContainer {
         let schema = fullSchema
+        #if DEBUG && targetEnvironment(simulator)
+        if CommandLine.arguments.contains("--in-memory-wardrobe-perf") {
+            let config = ModelConfiguration(schema: schema, isStoredInMemoryOnly: true, cloudKitDatabase: .none)
+            return try ModelContainer(for: schema, configurations: [config])
+        }
+        #endif
         
         print("🔄 创建 ModelContainer，iCloud 同步: \(isCloudSyncEnabled ? "启用" : "禁用")")
         

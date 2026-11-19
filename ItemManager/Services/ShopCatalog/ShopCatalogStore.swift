@@ -37,7 +37,33 @@ final class ShopCatalogStore: ObservableObject {
     /// Bundle 整包资源名（Resources/ShopCatalog/shop-catalog.json）
     static let bundleResourceName = "shop-catalog"
 
+    private var browse = ShopCatalogBrowseIndex(nil)
+    private var menus: [String: [ShopCatalogBrowseIndex.MenuSection]] = [:]
+    private var scheduleAnchors: [String: Date?] = [:]
+
     @Published private(set) var catalog: ShopCatalog?
+
+    private func replaceCatalog(_ next: ShopCatalog?) {
+        browse = ShopCatalogBrowseIndex(next, published: remoteCatalog)
+        menus.removeAll()
+        scheduleAnchors.removeAll()
+        catalog = next
+    }
+
+    func menuSections(inSeries id: String) -> [ShopCatalogBrowseIndex.MenuSection] {
+        if let sections = menus[id] { return sections }
+        let sections = browse.menuSections(seriesID: id)
+        menus[id] = sections
+        return sections
+    }
+
+    func scheduleAnchor(inSeries id: String) -> Date? {
+        if let cached = scheduleAnchors[id] { return cached }
+        let anchor = products(inSeries: id).compactMap { priceArchive(forProduct: $0.id).reservation?.endAt }.min()
+        scheduleAnchors.updateValue(anchor, forKey: id)
+        return anchor
+    }
+
     @Published private(set) var status: LoadStatus = .idle
 
     /// 运营端发布的覆盖层（Phase 6）：发布后与 Bundle 种子合并展示
@@ -54,7 +80,7 @@ final class ShopCatalogStore: ObservableObject {
 
     /// 测试 / 预览注入
     init(catalog: ShopCatalog) {
-        self.catalog = catalog
+        replaceCatalog(catalog)
         self.status = .loaded
     }
 
@@ -139,10 +165,13 @@ final class ShopCatalogStore: ObservableObject {
     private static func merging(_ layer: ShopCatalog, into accumulated: ShopCatalog?) -> ShopCatalog {
         guard var merged = accumulated else { return layer }
         func replaceOrAppend<T: Identifiable>(_ source: [T], into target: inout [T]) {
+            guard !source.isEmpty else { return }
+            var positions = Dictionary(target.enumerated().map { ($1.id, $0) }, uniquingKeysWith: { first, _ in first })
             for entity in source {
-                if let index = target.firstIndex(where: { $0.id == entity.id }) {
+                if let index = positions[entity.id] {
                     target[index] = entity
                 } else {
+                    positions[entity.id] = target.count
                     target.append(entity)
                 }
             }
@@ -181,7 +210,7 @@ final class ShopCatalogStore: ObservableObject {
             // 三层全空 → catalog 保持 nil：
             // `.shared` 的懒加载靠 `catalog == nil` 判定，这里置空对象会让
             // `loadFromBundleIfNeeded` 永久短路、种子再也进不来（2026-09-24 踩到）。
-            catalog = nil
+            replaceCatalog(nil)
             return
         }
         var merged: ShopCatalog? = baseCatalog
@@ -191,7 +220,7 @@ final class ShopCatalogStore: ObservableObject {
         if let overlay = overlayCatalog {
             merged = Self.merging(overlay, into: merged)
         }
-        catalog = merged.map(Self.applyTombstones)
+        replaceCatalog(merged.map(Self.applyTombstones))
     }
 
     /// 墓碑过滤（纯函数便于单测）：被强制删除的店家/系列/商品从生效目录排除，
@@ -240,17 +269,8 @@ final class ShopCatalogStore: ObservableObject {
     /// startAt；未来的排期（如未开始的现货档）不算「已上新」。
     /// 没有任何已开始销售记录时回退为最新系列年份的年初（保证卡片始终有时间可展示）。
     func latestActivityDate(shopID: String, now: Date = Date()) -> Date? {
-        guard let catalog else { return nil }
-        // 归档商品不计入「最近上新」：已发布到云端的旧包仍可能带着归档条目
-        // （2026-09-25 起发布端构建时已剔除，存量包没有），展示口径必须自己再过滤一次。
-        let productIDs = Set(catalog.products
-            .filter { $0.shopID == shopID && Self.isLive($0.archivedAt) }.map(\.id))
-        let dates = catalog.saleEvents
-            .filter { productIDs.contains($0.productID) }
-            .compactMap(\.startAt)
-            .filter { $0 <= now }
-        if let latest = dates.max() { return latest }
-        let year = series(inShop: shopID).compactMap(\.year).max()
+        if let latest = ShopCatalogBrowseIndex.latest(browse.shopDates[shopID], through: now) { return latest }
+        let year = browse.seriesByShop[shopID]?.first?.year
         return year.flatMap {
             Calendar(identifier: .gregorian).date(from: DateComponents(year: $0, month: 1, day: 1))
         }
@@ -318,15 +338,7 @@ final class ShopCatalogStore: ObservableObject {
 
     /// 店家的全部系列，按年份倒序（无年份的排最后；排除已归档系列）
     func series(inShop shopID: String) -> [CatalogSeries] {
-        guard let catalog else { return [] }
-        return catalog.series
-            .filter { $0.shopID == shopID && Self.isLive($0.archivedAt) }
-            .sorted {
-                switch (($0.year ?? .min, $1.year ?? .min)) {
-                case let (a, b) where a != b: return a > b
-                default: return $0.id < $1.id
-                }
-            }
+        browse.seriesByShop[shopID] ?? []
     }
 
     func years(inShop shopID: String) -> [Int] {
@@ -334,35 +346,17 @@ final class ShopCatalogStore: ObservableObject {
     }
 
     func productCount(inSeries seriesID: String) -> Int {
-        catalog?.products.filter { $0.seriesID == seriesID && Self.isLive($0.archivedAt) }.count ?? 0
+        browse.productsBySeries[seriesID]?.count ?? 0
     }
 
     /// 系列卡上的「yyyy.MM 上新」：该系列下已开始的最新 SaleEvent 时间（参考图4）
     func latestSeriesActivity(_ series: CatalogSeries, now: Date = Date()) -> Date? {
-        guard let catalog else { return nil }
-        // 同上：归档商品不参与系列「上新时间」推导
-        let productIDs = Set(catalog.products
-            .filter { $0.seriesID == series.id && Self.isLive($0.archivedAt) }.map(\.id))
-        return catalog.saleEvents
-            .filter { productIDs.contains($0.productID) }
-            .compactMap(\.startAt)
-            .filter { $0 <= now }
-            .max()
+        ShopCatalogBrowseIndex.latest(browse.seriesDates[series.id], through: now)
     }
 
     /// 系列下某分类的商品；`nil` = 全部分类（排除已归档商品）
     func products(inSeries seriesID: String, category: String? = nil) -> [CatalogProduct] {
-        guard let catalog else { return [] }
-        // 公开排序采用最新已发布值，避免旧的本机运营覆盖层遮住 Mac 新发布的顺序。
-        let publishedProducts = Dictionary((remoteCatalog?.products ?? [])
-            .filter { $0.seriesID == seriesID }.map { ($0.id, $0) }, uniquingKeysWith: { _, new in new })
-        let all = CatalogProductOrdering.ordered(catalog.products
-            .filter { $0.seriesID == seriesID && Self.isLive($0.archivedAt) }
-            .map { product in
-                var displayed = product
-                if let published = publishedProducts[product.id] { displayed.displayOrder = published.displayOrder }
-                return displayed
-            })
+        let all = browse.productsBySeries[seriesID] ?? []
         guard let category else { return all }
         return all.filter { $0.category == category }
     }
@@ -411,11 +405,11 @@ final class ShopCatalogStore: ObservableObject {
     // MARK: 商品与规格（计划 §13）
 
     func product(id: String) -> CatalogProduct? {
-        catalog?.products.first { $0.id == id && Self.isLive($0.archivedAt) }
+        browse.liveProduct[id]
     }
 
     func variants(forProduct productID: String) -> [CatalogProductVariant] {
-        catalog?.variants.filter { $0.productID == productID } ?? []
+        browse.variants[productID] ?? []
     }
 
     /// 配色去重（保持出现顺序）
@@ -435,14 +429,13 @@ final class ShopCatalogStore: ObservableObject {
     /// `colors(forProduct:)` —— 那个是**本商品规格**的选择器，不是「这款有哪几色」，
     /// 两者语义不同，不要合并。
     func designColors(forProduct productID: String) -> [String] {
-        guard let catalog,
-              let product = catalog.products.first(where: { $0.id == productID }) else {
+        guard let product = browse.firstProduct[productID] else {
             // 商品不在目录（脏引用）：退回本商品规格色，至少不空手
             return colors(forProduct: productID)
         }
         return ShopCatalogDesignPalette.colors(
             of: product,
-            among: catalog.products,
+            among: browse.siblings(of: product),
             explicitColors: { self.colors(forProduct: $0.id) })
     }
 
@@ -458,25 +451,20 @@ final class ShopCatalogStore: ObservableObject {
     /// 调用方不要再自己 `.first { productID == ... }`（那就又变成「只看自己」了）。
     func sizeChart(forProduct productID: String) -> CatalogSizeChart? {
         guard let catalog else { return nil }
-        guard let product = catalog.products.first(where: { $0.id == productID }) else {
+        guard let product = browse.firstProduct[productID] else {
             // 商品已删 / 脏引用：退回该行自身的直查，至少不误共享到别的款
             return catalog.sizeCharts.last { $0.productID == productID }
         }
         return ShopCatalogSizeChartSharing.canonicalChart(for: product,
-                                                          among: catalog.products,
-                                                          charts: catalog.sizeCharts)
+                                                          among: browse.siblings(of: product),
+                                                          charts: browse.charts(for: product))
     }
 
     /// 前台尺码列（详情页「尺码」行、点菜页尺码 chips、预约尺码选择共用同一口径）：
     /// 款式共享尺码表的尺码维度 → 本商品规格尺码 → 同款其它颜色的规格尺码。
     /// 尺码维度的朝向消歧收在 `ShopCatalogSizeChartSharing.sizeLabels`。
     func sizeRun(forProduct productID: String) -> [String] {
-        guard let catalog, let product = catalog.products.first(where: { $0.id == productID }) else {
-            return sizes(forProduct: productID)
-        }
-        return ShopCatalogSizeChartSharing.sizeRun(
-            for: product, among: catalog.products, charts: catalog.sizeCharts,
-            sizesByProduct: { ShopCatalogSizeChartSharing.variantSizesByProduct(catalog) })
+        browse.sizeRuns[productID] ?? sizes(forProduct: productID)
     }
 
     /// 款式公共档案（SPU 面料 / 款式描述，2026-09-23 录入端重构）。
@@ -514,12 +502,13 @@ final class ShopCatalogStore: ObservableObject {
     /// 本方法只读：任何写入都必须走 `ShopCatalogDraftStore.correctCurrentPrice`
     ///（修正，覆盖当前状态）或 `appendSaleRecord`（追加，新增业务事件）。
     func priceArchive(forProduct productID: String) -> CatalogPriceArchive {
-        let correction = catalog?.products.first { $0.id == productID }?.priceCorrection
-        return CatalogPriceArchive(events: saleEvents(forProduct: productID), correction: correction)
+        browse.prices[productID] ?? Self.emptyPriceArchive
     }
 
+    private static let emptyPriceArchive = CatalogPriceArchive(events: [])
+
     func saleEvents(forProduct productID: String) -> [CatalogSaleEvent] {
-        catalog?.saleEvents.filter { $0.productID == productID } ?? []
+        browse.events[productID] ?? []
     }
 
     /// 追加式销售历史（按批次时间倒序：最近批次在前；并列时后追加的在前，
@@ -542,7 +531,7 @@ final class ShopCatalogStore: ObservableObject {
     }
 
     func asset(id: String) -> CatalogAsset? {
-        catalog?.assets.first { $0.id == id }
+        browse.assets[id]
     }
 
     // MARK: 上新窗口状态（只读展示用；尾款状态机在 Phase 3 落地）

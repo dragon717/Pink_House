@@ -82,6 +82,12 @@ class SharedContainer {
         do {
             // 主应用使用 MigrationManager
             self.container = try SwiftDataMigrationManager.shared.createModelContainer()
+            #if DEBUG && targetEnvironment(simulator)
+            if CommandLine.arguments.contains("--in-memory-wardrobe-perf"),
+               container.configurations.allSatisfy(\.isStoredInMemoryOnly) {
+                return
+            }
+            #endif
             
             // ⚠️ 关键：延迟应用删除，确保数据已经从 iCloud 同步过来
             // 因为 ModelContainer 创建后，iCloud 同步是异步的，需要等待一段时间

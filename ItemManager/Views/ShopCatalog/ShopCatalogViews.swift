@@ -450,7 +450,7 @@ struct ShopCatalogShopView: View {
     private var seriesStrip: some View {
         ScrollViewReader { proxy in
             ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 8) {
+                LazyHStack(spacing: 8) {
                     chip(title: "全部".appLocalized, isSelected: selection.seriesID == nil) { selection.seriesID = nil }
                         .id("all").accessibilityIdentifier("shop.album.series.all")
                     ForEach(yearSeries) { series in

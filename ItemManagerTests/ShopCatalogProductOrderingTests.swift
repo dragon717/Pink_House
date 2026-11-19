@@ -33,6 +33,23 @@ final class ShopCatalogProductOrderingTests: XCTestCase {
         }
     }
 
+    func testMenuCacheRebuildsWhenRemoteChangesOrDisappears() {
+        let store = ShopCatalogStore(baseCatalog: catalog([]))
+        var pink = product("pink", "OP", 2)
+        var blue = product("blue", "OP", 1)
+        pink.designName = "同款"
+        blue.designName = "同款"
+        store.installRemoteCatalog(catalog([pink, blue]))
+        let section = store.menuSections(inSeries: "series").first
+        XCTAssertEqual(section?.count, 2)
+        XCTAssertEqual(section?.groups.first?.products.map(\.id), ["blue", "pink"])
+        blue.archivedAt = Date()
+        store.installRemoteCatalog(catalog([blue, pink]))
+        XCTAssertEqual(store.menuSections(inSeries: "series").first?.groups.first?.products.map(\.id), ["pink"])
+        store.installRemoteCatalog(nil)
+        XCTAssertTrue(store.menuSections(inSeries: "series").isEmpty)
+    }
+
     func testLatestPublishedOrderWinsOverOldLocalOperatorCopy() throws {
         ShopCatalogStorage.useTemporaryForTesting()
         defer { ShopCatalogStorage.restoreDefaultForTesting() }
@@ -44,6 +61,36 @@ final class ShopCatalogProductOrderingTests: XCTestCase {
         XCTAssertEqual(store.products(inSeries: "series").map(\.id), ["b", "a"])
         store.installRemoteCatalog(catalog([product("a", "OP"), product("b", "OP")]))
         XCTAssertEqual(store.products(inSeries: "series").map(\.id), ["a", "b"], "新发布版本未指定顺序时沿用旧目录兼容规则")
+    }
+
+    func testCardDataAccessWithTenThousandProducts() {
+        let products = (0..<10_000).map { i in
+            var item = product("dress-\(i)", "JSK", i)
+            item.designName = "裙装款式 \(i / 4)"
+            return item
+        }
+        var fixture = catalog(products)
+        fixture.variants = products.map { .init(id: $0.id, productID: $0.id, color: "粉", size: "M") }
+        fixture.saleEvents = products.map { .init(id: $0.id, productID: $0.id, type: .stock, price: 128) }
+        let store = ShopCatalogStore(catalog: fixture)
+        XCTAssertEqual(store.menuSections(inSeries: "series").first?.groups.count, 2500)
+        var samples: [UInt64] = []
+        var matches = 0
+        for product in products {
+            let start = DispatchTime.now().uptimeNanoseconds
+            let found = store.product(id: product.id)
+            let sizes = store.sizeRun(forProduct: product.id)
+            let price = store.priceArchive(forProduct: product.id).stock?.price
+            samples.append(DispatchTime.now().uptimeNanoseconds - start)
+            if found?.id == product.id && sizes == ["M"] && price == 128 { matches += 1 }
+        }
+        XCTAssertEqual(matches, products.count)
+        samples.sort()
+        let report = "products=\(matches) p99_us=\(Double(samples[9899]) / 1000) max_us=\(Double(samples.last!) / 1000) over_1ms=\(samples.filter { $0 >= 1_000_000 }.count)"
+        print("CatalogCardLookup " + report)
+        let attachment = XCTAttachment(string: report)
+        attachment.lifetime = .keepAlways
+        add(attachment)
     }
 
     func testRenderRealSeriesMenuWithOperatorOrder() async throws {

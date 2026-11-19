@@ -101,14 +101,30 @@ struct ItemManagerApp: App {
     
     var body: some Scene {
         WindowGroup {
-            MainContentView()
-                .environment(themeManager)
-                .environment(calendarThemeManager)
-                .environment(languageManager)
-                .environment(\.locale, languageManager.locale)
-                .tint(themeManager.accentTextColor)
+            #if DEBUG && targetEnvironment(simulator)
+            if CommandLine.arguments.contains("--in-memory-wardrobe-perf") {
+                WardrobePerformanceEntry()
+                    .environment(themeManager)
+                    .environment(calendarThemeManager)
+                    .environment(languageManager)
+                    .environment(\.locale, languageManager.locale)
+            } else {
+                appContent
+            }
+            #else
+            appContent
+            #endif
         }
         .modelContainer(SharedPersistence.shared.sharedModelContainer)
+    }
+
+    private var appContent: some View {
+        MainContentView()
+            .environment(themeManager)
+            .environment(calendarThemeManager)
+            .environment(languageManager)
+            .environment(\.locale, languageManager.locale)
+            .tint(themeManager.accentTextColor)
     }
 }
 

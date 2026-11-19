@@ -36,7 +36,7 @@ struct ShopCatalogSeriesMenuView: View {
 
     private var series: CatalogSeries? { store.seriesForPurchase(id: seriesID) }
     private var products: [CatalogProduct] { store.products(inSeries: seriesID) }
-    private var categories: [String] { store.categories(inSeries: seriesID) }
+    typealias CardGroup = ShopCatalogBrowseIndex.CardGroup
 
     var body: some View {
         NavigationStack {
@@ -44,15 +44,16 @@ struct ShopCatalogSeriesMenuView: View {
                 LiquidBackground(themeSkinWallpaperContext: .timeHall)
                     .ignoresSafeArea()
                 ScrollView(.vertical, showsIndicators: false) {
-                    VStack(alignment: .leading, spacing: 18) {
+                    LazyVStack(alignment: .leading, spacing: 10) {
                         if let series {
                             ShopCatalogSeriesScheduleDisclosure(series: series,
-                                anchor: products.compactMap { store.priceArchive(forProduct: $0.id).reservation?.endAt }.min())
+                                anchor: store.scheduleAnchor(inSeries: seriesID))
                         }
-                        ForEach(categories, id: \.self) { category in
-                            let items = products.filter { $0.category == category }
-                            if !items.isEmpty {
-                                categorySection(category, items: items)
+                        ForEach(store.menuSections(inSeries: seriesID)) { section in
+                            Section {
+                                ForEach(section.groups) { group in menuItemRow(group) }
+                            } header: {
+                                categoryHeader(section.id, count: section.count)
                             }
                         }
                     }
@@ -104,32 +105,6 @@ struct ShopCatalogSeriesMenuView: View {
     }
 
     // MARK: 合并卡片分组（同款不同色 → 一张卡）
-
-    /// 一张合并卡片：同品类 + 同款名（商品名剥离颜色词）的若干单品
-    struct CardGroup: Identifiable {
-        let category: String
-        let baseName: String
-        let products: [CatalogProduct]
-        var id: String { "\(category)|\(baseName)" }
-    }
-
-    private func cardGroups(in items: [CatalogProduct]) -> [CardGroup] {
-        var order: [String] = []
-        var buckets: [String: [CatalogProduct]] = [:]
-        for p in items {
-            // V1.4：显式款式名（designName）优先，缺省按名称剥离颜色词派生
-            let design = ShopCatalogSameDesignGrouper.designName(of: p)
-            let key = "\(p.category)|\(design)"
-            if buckets[key] == nil { order.append(key) }
-            buckets[key, default: []].append(p)
-        }
-        return order.compactMap { key in
-            guard let list = buckets[key], let first = list.first else { return nil }
-            return CardGroup(category: first.category,
-                             baseName: ShopCatalogSameDesignGrouper.designName(of: first),
-                             products: list)
-        }
-    }
 
     /// 卡片当前激活的单品（默认第一个颜色）
     private func activeProduct(of group: CardGroup) -> CatalogProduct? {
@@ -204,23 +179,17 @@ struct ShopCatalogSeriesMenuView: View {
 
     // MARK: 品类分区
 
-    private func categorySection(_ category: String, items: [CatalogProduct]) -> some View {
-        let groups = cardGroups(in: items)
-        return VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 8) {
-                Text(category.appLocalized)
-                    .font(.system(size: 15, weight: .semibold))
-                    .foregroundStyle(themeManager.primaryTextColor)
-                Text("\(items.count) 件")
-                    .font(.caption)
-                    .foregroundStyle(themeManager.tertiaryTextColor)
-                Spacer()
-            }
-            .padding(.horizontal, 4)
-            ForEach(groups) { group in
-                menuItemRow(group)
-            }
+    private func categoryHeader(_ category: String, count: Int) -> some View {
+        HStack(spacing: 8) {
+            Text(category.appLocalized)
+                .font(.system(size: 15, weight: .semibold))
+                .foregroundStyle(themeManager.primaryTextColor)
+            Text("\(count) 件")
+                .font(.caption)
+                .foregroundStyle(themeManager.tertiaryTextColor)
+            Spacer()
         }
+        .padding(.horizontal, 4)
     }
 
     // MARK: 商品卡片行（照片 + 双价 + 颜色切换 + 勾选）
@@ -635,6 +604,7 @@ struct ShopCatalogSeriesMenuView: View {
     }
 
     private var checkedChoices: [ShopCatalogWardrobeColorChoice] {
+        guard !checked.isEmpty else { return [] }
         let ids = Set(checked.map(\.productID))
         return products.filter { ids.contains($0.id) }
             .flatMap { colorChoices(for: $0) }
