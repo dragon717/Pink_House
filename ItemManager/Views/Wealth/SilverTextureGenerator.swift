@@ -1,5 +1,4 @@
 import SwiftUI
-import Combine
 import SpriteKit
 
 class SilverTextureGenerator {
@@ -18,9 +17,6 @@ class SilverTextureGenerator {
         
         let image = renderer.image { context in
             let cgContext = context.cgContext
-            // let rect = CGRect(origin: .zero, size: size)
-            
-            // 1. 基础形状（圆形）
             
             // 径向渐变模拟球体体积
             // 中心点稍微偏左上，模拟光源
@@ -52,7 +48,6 @@ class SilverTextureGenerator {
             cgContext.saveGState()
             cgContext.setBlendMode(.screen)
             let highlightRect = CGRect(x: size.width * 0.2, y: size.height * 0.2, width: size.width * 0.25, height: size.height * 0.2)
-            // let highlightPath = UIBezierPath(ovalIn: highlightRect)
             
             // 模糊填充
             let highlightColors = [

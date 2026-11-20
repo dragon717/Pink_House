@@ -1,5 +1,4 @@
 import SwiftUI
-import Combine
 import SpriteKit
 
 class GoldTextureGenerator {
@@ -18,11 +17,6 @@ class GoldTextureGenerator {
         
         let image = renderer.image { context in
             let cgContext = context.cgContext
-            let rect = CGRect(origin: .zero, size: size)
-            
-            // 1. 基础形状（稍微不规则的圆形）
-            // 为了简单，我们先画一个完美的圆，但在边缘做一些光影欺骗
-            // 或者我们可以用 path 画一个稍微不规则的形状
             
             // 径向渐变模拟球体体积
             // 中心点稍微偏左上，模拟光源
@@ -54,7 +48,6 @@ class GoldTextureGenerator {
             cgContext.saveGState()
             cgContext.setBlendMode(.screen)
             let highlightRect = CGRect(x: size.width * 0.2, y: size.height * 0.2, width: size.width * 0.25, height: size.height * 0.2)
-            let highlightPath = UIBezierPath(ovalIn: highlightRect)
             
             // 模糊填充
             // CoreGraphics 没有直接的模糊填充，我们用径向渐变模拟
@@ -74,10 +67,7 @@ class GoldTextureGenerator {
             }
             cgContext.restoreGState()
             
-            // 3. 边缘反光 (Rim Light) - 在右下角加一点点冷色反光增加金属感
-            // 略过，为了性能和风格统一
-            
-            // 4. 刻字 "9999" (Embrossed effect)
+            // 刻字 "9999"
             // 字体颜色比固有色深一点，且带有高光边
             let text = "9999" as NSString
             let fontSize = size.width * 0.25
