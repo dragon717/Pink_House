@@ -40,8 +40,6 @@ enum WealthExperienceCopy {
     enum Storage {
         static let goldPrice = "黄金参考价"
         static let silverPrice = "白银参考价"
-        static let calculatingGold = "正在换算黄金重量..."
-        static let calculatingSilver = "正在换算白银重量..."
         static let virtualTitle = "萌宠茶会货币"
         static let rechargeAction = "去补充"
         static let exchangeAction = "去兑换"

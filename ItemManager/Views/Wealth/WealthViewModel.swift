@@ -54,8 +54,6 @@ class WealthViewModel {
     var silverPriceSource: String = "模拟数据"
     
     var isFetchingRate: Bool = false
-    var isGoldReady: Bool = false
-    var isSilverReady: Bool = false
     var lastUpdatedDate: String? = nil
 
     init() {
@@ -256,6 +254,7 @@ class WealthViewModel {
     func fetchExchangeRate() async {
         guard !isFetchingRate else { return }
         isFetchingRate = true
+        defer { isFetchingRate = false }
 
         let exchangeResult = await CurrencyExchangeRateService.shared.refreshCNYRates(force: true)
         if let errorMessage = exchangeResult.errorMessage {
@@ -270,12 +269,6 @@ class WealthViewModel {
         await fetchGoldPrice()
         // Fetch Silver Price
         await fetchSilverPrice()
-        
-        await MainActor.run {
-            self.isFetchingRate = false
-            self.isGoldReady = true
-            self.isSilverReady = true
-        }
     }
     
     /// 获取USD到CNY的汇率，用于黄金/白银价格转换

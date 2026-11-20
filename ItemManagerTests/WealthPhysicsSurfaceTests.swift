@@ -112,6 +112,43 @@ final class WealthPhysicsSurfaceTests: XCTestCase {
         silver.pauseSimulation()
     }
 
+    func testMetalPagesShowBeansWithoutWaitingForPriceRefresh() async throws {
+        let model = WealthViewModel()
+        model.baseAmountCNY = 3000
+        model.isFetchingRate = true
+
+        let gold = try XCTUnwrap(mountStorage(
+            GoldStorageView(viewModel: model, isActive: true), scene: GoldScene.self
+        ))
+        let silver = try XCTUnwrap(mountStorage(
+            SilverStorageView(viewModel: model, isActive: true), scene: SilverScene.self
+        ))
+
+        // 手动推进一帧，验证挂载的场景已收到默认参考价换算的数量。
+        gold.isPaused = false
+        silver.isPaused = false
+        defer {
+            gold.isPaused = true
+            silver.isPaused = true
+        }
+        gold.update(0)
+        silver.update(0)
+        XCTAssertEqual(gold.children.count, 5)
+        XCTAssertEqual(silver.children.count, 8)
+
+        model.goldPriceCNYPerGram = 1200
+        model.silverPriceCNYPerGram = 14
+        model.isFetchingRate = false
+        for frame in 1...50 {
+            try await Task.sleep(for: .milliseconds(20))
+            gold.update(Double(frame))
+            silver.update(Double(frame))
+            if gold.children.count == 2, silver.children.count == 4 { break }
+        }
+        XCTAssertEqual(gold.children.count, 2)
+        XCTAssertEqual(silver.children.count, 4)
+    }
+
     func testVirtualCoinsKeepWalletConversionAndResizeTheirBoundary() throws {
         let scene = VirtualCoinScene(size: CGSize(width: 320, height: 400))
         scene.updateMeowCoins(count: 3)
@@ -170,6 +207,24 @@ final class WealthPhysicsSurfaceTests: XCTestCase {
         host.layoutIfNeeded()
         windows.append(window)
         return window
+    }
+
+    private func mountStorage<Content: View, Scene: SKScene & WealthPhysicsScene>(
+        _ content: Content, scene: Scene.Type
+    ) -> Scene? {
+        let controller = UIHostingController(rootView: content.environment(ThemeManager.shared))
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 320, height: 400))
+        window.rootViewController = controller
+        window.isHidden = false
+        windows.append(window)
+        controller.view.frame = window.bounds
+        controller.view.layoutIfNeeded()
+        return findPhysicsHost(WealthPhysicsHost<Scene>.self, in: controller.view)?.hostedScene
+    }
+
+    private func findPhysicsHost<Host: UIView>(_ type: Host.Type, in view: UIView) -> Host? {
+        if let host = view as? Host { return host }
+        return view.subviews.lazy.compactMap { self.findPhysicsHost(type, in: $0) }.first
     }
 
     private final class ProbeScene: SKScene, WealthPhysicsScene {

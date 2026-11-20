@@ -39,24 +39,12 @@ struct GoldStorageView: View {
             .font(.caption2)
             .foregroundStyle(.tertiary)
             
-            // 物理模拟视图 - 只在当前 Tab 激活时创建
+            // 参考价已有默认值，等待联网刷新时也能渲染金豆。
             if isActive {
-                if viewModel.isGoldReady {
-                    GoldPhysicsView(
-                        totalWeightGrams: viewModel.totalGoldWeightGrams,
-                        beanWeight: viewModel.goldBeanWeightGrams
-                    )
-                } else {
-                    VStack {
-                        ProgressView()
-                            .controlSize(.large)
-                        Text(WealthExperienceCopy.Storage.calculatingGold)
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                            .padding(.top, 8)
-                    }
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                }
+                GoldPhysicsView(
+                    totalWeightGrams: viewModel.totalGoldWeightGrams,
+                    beanWeight: viewModel.goldBeanWeightGrams
+                )
             } else {
                 // 非激活状态显示占位
                 Color.clear
@@ -144,24 +132,12 @@ struct SilverStorageView: View {
             .font(.caption2)
             .foregroundStyle(.tertiary)
             
-            // 物理模拟视图 - 只在当前 Tab 激活时创建
+            // 参考价已有默认值，等待联网刷新时也能渲染银珠。
             if isActive {
-                if viewModel.isSilverReady {
-                    SilverPhysicsView(
-                        totalWeightGrams: viewModel.totalSilverWeightGrams,
-                        beanWeight: viewModel.silverBeanWeightGrams
-                    )
-                } else {
-                    VStack {
-                        ProgressView()
-                            .controlSize(.large)
-                        Text(WealthExperienceCopy.Storage.calculatingSilver)
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                            .padding(.top, 8)
-                    }
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                }
+                SilverPhysicsView(
+                    totalWeightGrams: viewModel.totalSilverWeightGrams,
+                    beanWeight: viewModel.silverBeanWeightGrams
+                )
             } else {
                 // 非激活状态显示占位
                 Color.clear
