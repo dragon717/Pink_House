@@ -203,7 +203,6 @@ struct VIPTrialPopupView: View {
                     )
                     .shadow(color: popupShadowColor, radius: 18, x: 0, y: 8)
                 }
-                .captureGuideTarget(.aiAnalysisVIPTrialConfirmButton)
 
                 Button {
                     dismissPopup()

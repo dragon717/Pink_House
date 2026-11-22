@@ -39,7 +39,6 @@ enum AdminLabModule: String, CaseIterable, LabGridDisplayable {
     case bottomDock = "底部导航"
     case noticeDiagnostics = "公告诊断"
     case featureUnlock = "功能解锁"
-    case magicTasks = "魔法任务"
     case checkIn = "签到打卡"
     case clearPetChat = "清除对话"
 
@@ -52,7 +51,6 @@ enum AdminLabModule: String, CaseIterable, LabGridDisplayable {
         case .bottomDock: return "star.fill"
         case .noticeDiagnostics: return "megaphone.fill"
         case .featureUnlock: return "lock.open.fill"
-        case .magicTasks: return "wand.and.stars"
         case .checkIn: return "checkmark.seal.fill"
         case .clearPetChat: return "trash.circle.fill"
         }
@@ -64,7 +62,6 @@ enum AdminLabModule: String, CaseIterable, LabGridDisplayable {
         case .bottomDock: return "布局 · 恢复"
         case .noticeDiagnostics: return "环境 · 同步 · 权限"
         case .featureUnlock: return "解锁 · 显示"
-        case .magicTasks: return "状态 · 重置"
         case .checkIn: return "记录 · 重置"
         case .clearPetChat: return "萌宠 · 历史 · 清除"
         }
@@ -311,8 +308,6 @@ struct AdminLabModuleDetailView: View {
                         NoticeTestView()
                     case .featureUnlock:
                         FeatureUnlockSettingsView()
-                    case .magicTasks:
-                        MagicTasksTestView()
                     case .checkIn:
                         CheckInTestView()
                     case .clearPetChat:
@@ -973,222 +968,6 @@ struct LabActionCard: View {
             RoundedRectangle(cornerRadius: 16)
                 .stroke(themeManager.accentTextColor.opacity(0.2), lineWidth: 1)
         )
-    }
-}
-
-// MARK: - 魔法任务测试子视图
-struct MagicTasksTestView: View {
-    @ObservedObject private var manager = FeatureUnlockManager.shared
-    @Environment(ThemeManager.self) private var themeManager
-    @State private var showResetAlert = false
-    @State private var showResetAllAlert = false
-
-    var body: some View {
-        ScrollView {
-            VStack(spacing: 20) {
-                // 统计信息卡片
-                VStack(spacing: 12) {
-                    HStack {
-                        VStack(spacing: 4) {
-                            Text("\(manager.getUnlockedFeatures().count)")
-                                .font(.system(size: 36, weight: .bold))
-                                .foregroundStyle(themeManager.accentTextColor)
-                            Text("已解锁")
-                                .font(.caption)
-                                .foregroundStyle(themeManager.secondaryTextColor)
-                        }
-                        .frame(maxWidth: .infinity)
-
-                        Divider()
-
-                        VStack(spacing: 4) {
-                            Text("\(manager.getLockableFeatures().count)")
-                                .font(.system(size: 36, weight: .bold))
-                                .foregroundStyle(themeManager.tertiaryTextColor)
-                            Text("待解锁")
-                                .font(.caption)
-                                .foregroundStyle(themeManager.secondaryTextColor)
-                        }
-                        .frame(maxWidth: .infinity)
-
-                        Divider()
-
-                        VStack(spacing: 4) {
-                            Text("\(manager.getVisibleFeatures().count)")
-                                .font(.system(size: 36, weight: .bold))
-                                .foregroundStyle(themeManager.accentTextColor)
-                            Text("可见")
-                                .font(.caption)
-                                .foregroundStyle(themeManager.secondaryTextColor)
-                        }
-                        .frame(maxWidth: .infinity)
-                    }
-                }
-                .padding()
-                .background(
-                    RoundedRectangle(cornerRadius: 16)
-                        .fill(themeManager.cardBackgroundColor.opacity(0.5))
-                )
-                .overlay(
-                    RoundedRectangle(cornerRadius: 16)
-                        .stroke(themeManager.accentTextColor.opacity(0.2), lineWidth: 1)
-                )
-                .padding(.horizontal)
-                .padding(.top, 20)
-
-                // 功能列表
-                VStack(alignment: .leading, spacing: 12) {
-                    Text("功能状态")
-                        .font(.headline)
-                        .foregroundStyle(themeManager.primaryTextColor)
-                        .padding(.horizontal)
-
-                    LazyVStack(spacing: 8) {
-                        ForEach(FeatureItem.allCases) { feature in
-                            LabMagicTaskRow(feature: feature)
-                        }
-                    }
-                    .padding(.horizontal)
-                }
-
-                // 操作按钮
-                VStack(spacing: 12) {
-                    Button {
-                        showResetAlert = true
-                    } label: {
-                        HStack {
-                            Image(systemName: "arrow.counterclockwise")
-                            Text("重置所有魔法任务")
-                        }
-                        .font(.headline)
-                        .foregroundStyle(themeManager.tertiaryTextColor)
-                        .frame(maxWidth: .infinity)
-                        .padding()
-                        .background(themeManager.tertiaryTextColor.opacity(0.1))
-                        .cornerRadius(16)
-                    }
-
-                    Text("将所有功能重置为初始状态（仅免费功能保持解锁）")
-                        .font(.caption)
-                        .foregroundStyle(themeManager.secondaryTextColor)
-                        .multilineTextAlignment(.center)
-                }
-                .padding(.horizontal)
-                .padding(.top, 20)
-
-                Spacer(minLength: 100)
-            }
-        }
-        .alert("确认重置", isPresented: $showResetAlert) {
-            Button("取消", role: .cancel) {}
-            Button("重置", role: .destructive) {
-                resetAllMagicTasks()
-            }
-        } message: {
-            Text("这将重置所有魔法任务状态，已解锁的功能将重新锁定（免费功能除外）。确定要继续吗？")
-        }
-    }
-    
-    private func resetAllMagicTasks() {
-        // 重置所有功能状态
-        for feature in FeatureItem.allCases {
-            let condition = feature.defaultCondition
-            // 免费功能保持解锁，其他重置
-            if condition.type == UnlockConditionType.free.rawValue {
-                manager.unlock(feature, force: true)
-            } else {
-                manager.lock(feature)
-                // 重置显示状态
-                manager.setVisible(feature, visible: !feature.isHiddenByDefault)
-            }
-        }
-        // 重置衣物数量和登录天数缓存
-        UserDefaults.standard.set(0, forKey: "clothingCount_cache")
-        UserDefaults.standard.set(0, forKey: "loginDays")
-    }
-}
-
-// MARK: - 实验室魔法任务行
-struct LabMagicTaskRow: View {
-    let feature: FeatureItem
-    @ObservedObject private var manager = FeatureUnlockManager.shared
-    @Environment(ThemeManager.self) private var themeManager
-
-    var body: some View {
-        HStack {
-            Image(systemName: feature.icon)
-                .font(.title3)
-                .foregroundStyle(iconColor)
-                .frame(width: 40, height: 40)
-                .background(iconColor.opacity(0.1))
-                .clipShape(RoundedRectangle(cornerRadius: 8))
-
-            VStack(alignment: .leading, spacing: 4) {
-                Text(feature.displayName)
-                    .font(.subheadline)
-                    .fontWeight(.medium)
-                    .foregroundStyle(themeManager.primaryTextColor)
-
-                Text(statusText)
-                    .font(.caption)
-                    .foregroundStyle(statusColor)
-            }
-
-            Spacer()
-
-            // 状态指示器
-            HStack(spacing: 8) {
-                if manager.isUnlocked(feature) {
-                    Image(systemName: "checkmark.circle.fill")
-                        .foregroundStyle(themeManager.accentTextColor)
-                } else {
-                    Image(systemName: "lock.fill")
-                        .foregroundStyle(themeManager.tertiaryTextColor)
-                }
-
-                if !manager.isVisible(feature) {
-                    Image(systemName: "eye.slash.fill")
-                        .foregroundStyle(themeManager.secondaryTextColor)
-                        .font(.caption)
-                }
-            }
-        }
-        .padding()
-        .background(
-            RoundedRectangle(cornerRadius: 12)
-                .fill(themeManager.cardBackgroundColor.opacity(0.5))
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: 12)
-                .stroke(themeManager.accentTextColor.opacity(0.2), lineWidth: 1)
-        )
-    }
-
-    private var iconColor: Color {
-        if manager.canAccess(feature) {
-            return themeManager.accentTextColor
-        } else if manager.isUnlocked(feature) {
-            return themeManager.secondaryTextColor
-        } else {
-            return themeManager.tertiaryTextColor
-        }
-    }
-
-    private var statusText: String {
-        let condition = manager.getCondition(for: feature)
-        if manager.isUnlocked(feature) {
-            return manager.isVisible(feature) ? "已解锁" : "已解锁(隐藏)"
-        } else {
-            return condition.description
-        }
-    }
-
-    private var statusColor: Color {
-        if manager.isUnlocked(feature) {
-            return manager.isVisible(feature) ? themeManager.accentTextColor : themeManager.secondaryTextColor
-        } else {
-            return themeManager.tertiaryTextColor
-        }
     }
 }
 

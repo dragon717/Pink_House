@@ -702,9 +702,6 @@ struct AppFirstLaunchGuideModifier: ViewModifier {
                 AppFirstLaunchGuideOverlay()
             }
 
-            if guideManager.isShowingFeatureExperienceGuide {
-                FeatureExperienceGuideOverlay()
-            }
         }
     }
 }
@@ -766,11 +763,10 @@ final class GuideTopOverlayWindowManager {
 
     private init() {
         guideManager.$isShowingGuide
-            .combineLatest(guideManager.$isShowingFeatureExperienceGuide)
             .receive(on: DispatchQueue.main)
-            .sink { [weak self] isShowingGuide, isShowingFeatureGuide in
+            .sink { [weak self] isShowingGuide in
                 Task { @MainActor in
-                    self?.setWindowVisible(isShowingGuide || isShowingFeatureGuide)
+                    self?.setWindowVisible(isShowingGuide)
                 }
             }
             .store(in: &cancellables)
@@ -787,7 +783,7 @@ final class GuideTopOverlayWindowManager {
             configureWindow(for: targetScene)
         }
 
-        setWindowVisible(guideManager.isShowingGuide || guideManager.isShowingFeatureExperienceGuide)
+        setWindowVisible(guideManager.isShowingGuide)
     }
 
     func detach() {
@@ -833,9 +829,6 @@ private struct GlobalGuideTopOverlayView: View {
                 AppFirstLaunchGuideOverlay()
             }
 
-            if guideManager.isShowingFeatureExperienceGuide {
-                FeatureExperienceGuideOverlay()
-            }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Color.clear)

@@ -19,12 +19,6 @@ struct OperationFeedbackCard: View {
                 if let detail = message.detail {
                     Text(detail).font(.caption).foregroundStyle(.secondary).lineLimit(3)
                 }
-                if message.fishCoins > 0 {
-                    Button("查看魔法任务".appLocalized) {
-                        NotificationCenter.default.post(name: .navigateToMagicTasks, object: nil)
-                    }
-                    .font(.caption)
-                }
             }
             Spacer(minLength: 0)
         }

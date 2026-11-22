@@ -20,7 +20,6 @@ enum FloatingPetHiddenReason: String, CaseIterable, Hashable, Identifiable {
     case launchPresentation
     case migrationOverlay
     case noticeModal
-    case unlockNotification
     case immersiveMedia
     case transactionFlow
     case routeTransition

@@ -352,6 +352,719 @@
         }
       }
     },
+    "Usage Guide" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Usage Guide"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "使用教程"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "使用教學"
+          }
+        }
+      }
+    },
+    "使用教程" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Usage Guide"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "使用教程"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "使用教學"
+          }
+        }
+      }
+    },
+    "录入裙装、批量导入与数据备份" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Add garments, import photos, and back up your wardrobe"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "录入裙装、批量导入与数据备份"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "新增裙裝、批次匯入與資料備份"
+          }
+        }
+      }
+    },
+    "录入第一件裙装" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Add your first garment"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "录入第一件裙装"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "新增第一件裙裝"
+          }
+        }
+      }
+    },
+    "从照片批量入橱" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Import garments from photos"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "从照片批量入橱"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "從照片批次新增裙裝"
+          }
+        }
+      }
+    },
+    "按标签找裙装" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Find garments by tag"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "按标签找裙装"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "依標籤尋找裙裝"
+          }
+        }
+      }
+    },
+    "隐藏衣橱里的价格" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hide prices in your wardrobe"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "隐藏衣橱里的价格"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "隱藏衣櫥裡的價格"
+          }
+        }
+      }
+    },
+    "保存一份本地备份" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Save a local backup"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "保存一份本地备份"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "儲存一份本機備份"
+          }
+        }
+      }
+    },
+    "在衣橱点加号，选择「手动创建」。" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "In Wardrobe, tap the plus button and choose Create Manually."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在衣橱点加号，选择「手动创建」。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在衣櫥點加號，選擇「手動建立」。"
+          }
+        }
+      }
+    },
+    "先填裙装名称，照片和品牌可以以后再补。" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Enter a garment name. You can add photos and a brand later."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "先填裙装名称，照片和品牌可以以后再补。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "先填裙裝名稱，照片和品牌可以日後再補。"
+          }
+        }
+      }
+    },
+    "点「保存」，回到衣橱就能看到这件裙装。" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tap Save to see the garment in your wardrobe."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "点「保存」，回到衣橱就能看到这件裙装。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "點「儲存」，回到衣櫥就能看到這件裙裝。"
+          }
+        }
+      }
+    },
+    "在衣橱点加号，选择「批量导入」。" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "In Wardrobe, tap the plus button and choose Bulk Import."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在衣橱点加号，选择「批量导入」。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在衣櫥點加號，選擇「批量匯入」。"
+          }
+        }
+      }
+    },
+    "填写系列名称，点「添加图片」从相册选图。每张图会单独生成一件裙装。" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Enter a series name, then use Add Image to choose photos. Each photo becomes a separate garment."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "填写系列名称，点「添加图片」从相册选图。每张图会单独生成一件裙装。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "填寫系列名稱，點「添加圖片」從相簿選圖。每張圖都會建立一件裙裝。"
+          }
+        }
+      }
+    },
+    "移除多选的图片，点「完成」，核对数量后点「确定」。" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Remove any extra photos and tap Done. Check the count, then confirm."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "移除多选的图片，点「完成」，核对数量后点「确定」。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "移除多選的圖片，點「完成」，核對數量後點「確定」。"
+          }
+        }
+      }
+    },
+    "在衣橱工具栏点筛选图标。" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tap the filter icon in the wardrobe toolbar."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在衣橱工具栏点筛选图标。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在衣櫥工具列點篩選圖示。"
+          }
+        }
+      }
+    },
+    "打开「标签」，选择要看的标签，衣橱会显示匹配的裙装。" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open Tag and select a tag to see matching garments."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "打开「标签」，选择要看的标签，衣橱会显示匹配的裙装。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "打開「標籤」，選擇要看的標籤，衣櫥會顯示符合條件的裙裝。"
+          }
+        }
+      }
+    },
+    "要取消标签限制，再次打开「标签」，点「清除筛选」。" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "To see all tags again, open Tag and tap Clear Filters."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "要取消标签限制，再次打开「标签」，点「清除筛选」。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "若要取消標籤限制，再次打開「標籤」，點「清除篩選」。"
+          }
+        }
+      }
+    },
+    "在「我」打开「梦幻衣橱」。" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "From Me, open Dream Closet."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在「我」打开「梦幻衣橱」。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在「我」打開「夢幻衣櫥」。"
+          }
+        }
+      }
+    },
+    "找到「隐私显示」，分别关闭入库价格或原价。" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Under Privacy Display, turn off the purchase price or original price."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "找到「隐私显示」，分别关闭入库价格或原价。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "找到「隱私顯示」，分別關閉入庫價格或原價。"
+          }
+        }
+      }
+    },
+    "回到衣橱列表查看效果。裙装里保存的金额会保留。" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Return to your wardrobe list to see the change. Your saved prices are preserved."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "回到衣橱列表查看效果。裙装里保存的金额会保留。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "回到衣櫥列表查看效果。裙裝裡儲存的金額會保留。"
+          }
+        }
+      }
+    },
+    "在「我」打开「系统与更多」，找到「本地备份与恢复」。" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "From Me, open System and More and find Local Backup and Restore."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在「我」打开「系统与更多」，找到「本地备份与恢复」。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在「我」打開「系統與更多」，找到「本機備份與還原」。"
+          }
+        }
+      }
+    },
+    "点「备份数据」，再点「确认备份」，等待文件打包完成。" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tap Backup Data, confirm the backup, and wait for the file to be ready."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "点「备份数据」，再点「确认备份」，等待文件打包完成。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "點「備份資料」，再點「確認備份」，等候檔案打包完成。"
+          }
+        }
+      }
+    },
+    "在分享菜单选「存储到文件」，选好文件夹后保存。" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "In the share sheet, choose Save to Files, select a folder, and save."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在分享菜单选「存储到文件」，选好文件夹后保存。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在分享選單選「儲存到檔案」，選好資料夾後儲存。"
+          }
+        }
+      }
+    },
+    "点衣橱工具栏的加号，选择「手动创建」。" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tap the plus button in the wardrobe toolbar and choose Create Manually."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "点衣橱工具栏的加号，选择「手动创建」。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "點衣櫥工具列的加號，選擇「手動建立」。"
+          }
+        }
+      }
+    },
+    "观看操作演示" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Watch the walkthrough (Chinese)"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "观看操作演示"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "觀看操作示範"
+          }
+        }
+      }
+    },
+    "存储到文件" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Save to Files"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "存储到文件"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "儲存到檔案"
+          }
+        }
+      }
+    },
+    "选择要在菜单中显示的功能" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Choose which features appear in your menus"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "选择要在菜单中显示的功能"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "選擇要在選單中顯示的功能"
+          }
+        }
+      }
+    },
+    "菜单功能" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Menu features"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "菜单功能"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "選單功能"
+          }
+        }
+      }
+    },
+    "已解锁的功能可以随时开启或隐藏" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show or hide available features at any time"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已解锁的功能可以随时开启或隐藏"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已解鎖的功能可以隨時開啟或隱藏"
+          }
+        }
+      }
+    },
+    "添加裙装" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Add a garment"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "添加裙装"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "新增裙裝"
+          }
+        }
+      }
+    },
+    "该功能尚未解锁" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This feature is locked"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "该功能尚未解锁"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "此功能尚未解鎖"
+          }
+        }
+      }
+    },
     "" : {
       "localizations" : {
         "en" : {
@@ -10979,28 +11692,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "✨ %@"
-          }
-        }
-      }
-    },
-    "✨ 任务完成！" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "✨ Task Complete!"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "✨ 任务完成！"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "✨ 任務完成！"
           }
         }
       }
@@ -25250,29 +25941,6 @@
         }
       }
     },
-    "体验任务完成" : {
-      "extractionState" : "stale",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Experience task completed"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "体验任务完成"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "體驗任務完成"
-          }
-        }
-      }
-    },
     "体验完成任务" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -29896,28 +30564,6 @@
         }
       }
     },
-    "先回到魔法任务列表，往上找到「穿搭手帐」这条任务；找到后我们会继续高亮下一步。" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Magic Tasks List, “ Outfit Journal ” Task; Continue."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "先回到魔法任务列表，往上找到「穿搭手帐」这条任务；找到后我们会继续高亮下一步。"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "先回到魔法任務列表，往上找到「穿搭手帳」這條任務；找到後我們會繼續高亮下一步。"
-          }
-        }
-      }
-    },
     "先安慰我" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -33184,29 +33830,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "再次點擊「選擇」按鈕退出選擇模式"
-          }
-        }
-      }
-    },
-    "再签到 %d 天即可完成任务。" : {
-      "extractionState" : "stale",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Check in for %d more days to complete this task."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "再签到 %d 天即可完成任务。"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "再簽到 %d 天即可完成任務。"
           }
         }
       }
@@ -40900,29 +41523,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "去商店給我補點喝的"
-          }
-        }
-      }
-    },
-    "去完成任务" : {
-      "extractionState" : "stale",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Complete Task"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "去完成任务"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "去完成任務"
           }
         }
       }
@@ -52932,28 +53532,6 @@
         }
       }
     },
-    "完成魔法任务" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Done Task"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "完成魔法任务"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "完成魔法任務"
-          }
-        }
-      }
-    },
     "完整目录" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -64321,29 +64899,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "開通 VIP 會員"
-          }
-        }
-      }
-    },
-    "开通 VIP 即可完成任务。" : {
-      "extractionState" : "stale",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Become a VIP to complete this task."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "开通 VIP 即可完成任务。"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "開通 VIP 即可完成任務。"
           }
         }
       }
@@ -92721,29 +93276,6 @@
         }
       }
     },
-    "条件已达成，点击下方“立即解锁”即可完成任务。" : {
-      "extractionState" : "stale",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Requirements met. Tap “Unlock Now” below to finish this task."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "条件已达成，点击下方“立即解锁”即可完成任务。"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "條件已達成，點擊下方「立即解鎖」即可完成任務。"
-          }
-        }
-      }
-    },
     "来，点一下就切换。" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -117190,29 +117722,6 @@
         }
       }
     },
-    "继续完成任务条件即可解锁。" : {
-      "extractionState" : "stale",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Complete the remaining task requirements to unlock this feature."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "继续完成任务条件即可解锁。"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "繼續完成任務條件即可解鎖。"
-          }
-        }
-      }
-    },
     "继续引导" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -133236,28 +133745,6 @@
         }
       }
     },
-    "这将重置所有魔法任务状态，已解锁的功能将重新锁定（免费功能除外）。确定要继续吗？" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "This will reset all Magic Task states. Unlocked features will be locked again except free features. Continue?"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "这将重置所有魔法任务状态，已解锁的功能将重新锁定（免费功能除外）。确定要继续吗？"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "這將重置所有魔法任務狀態，已解鎖的功能將重新鎖定（免費功能除外）。確定要繼續嗎？"
-          }
-        }
-      }
-    },
     "这就打开领养界面，选中后就能带%@回家啦～" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -137901,28 +138388,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "重置今日打卡"
-          }
-        }
-      }
-    },
-    "重置所有魔法任务" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Reset Task"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "重置所有魔法任务"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "重置所有魔法任務"
           }
         }
       }
@@ -144007,28 +144472,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "魔法任務功能"
-          }
-        }
-      }
-    },
-    "魔法任务完成" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Magic Tasks Done"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "魔法任务完成"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "魔法任務完成"
           }
         }
       }

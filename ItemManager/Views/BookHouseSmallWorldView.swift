@@ -57,16 +57,13 @@ struct BookHouseSmallWorldView: View {
         }
         .alert("功能未解锁".appLocalized, isPresented: $showUnlockAlert) {
             Button("知道了".appLocalized, role: .cancel) { }
-            Button("去解锁".appLocalized) {
-                NotificationCenter.default.post(name: .navigateToMagicTasks, object: nil)
-            }
         } message: {
             if let unlockFeature = lockedFeature?.unlockFeature {
                 let condition = featureManager.getCondition(for: unlockFeature)
                 let title = lockedFeature?.localizedTitle ?? "该功能".appLocalized
                 Text("「%@」尚未解锁\n%@".appLocalized(title, condition.localizedDescription))
             } else {
-                Text("该功能尚未解锁，请先完成对应任务".appLocalized)
+                Text("该功能尚未解锁".appLocalized)
             }
         }
         .alert("设置当前小屋摆设为用户初始？".appLocalized, isPresented: $showSetUserInitialAlert) {
@@ -927,7 +924,6 @@ private struct PrototypeRoomItemView: View {
             }
         }
         .frame(width: frameSize.width + editorInset * 2, height: frameSize.height + editorInset * 2)
-        .captureGuideTarget(guideTarget(for: item.feature.id))
         .position(
             x: displayPosition.x * roomSize.width,
             y: displayPosition.y * roomSize.height
@@ -1144,18 +1140,6 @@ private struct PrototypeRoomItemView: View {
         )
     }
 
-    private func guideTarget(for featureID: AppFeatureID) -> GuideTargetKey? {
-        switch featureID {
-        case .outfitJournal:
-            return .ootdEntry
-        case .wealth:
-            return .wealthEntry
-        case .calendar:
-            return .calendarEntry
-        default:
-            return nil
-        }
-    }
 }
 
 private enum BookHousePrototypeData {
@@ -1170,10 +1154,10 @@ private enum BookHousePrototypeData {
                 decoration(assetName: "book_house_phone", x: 0.45, y: 0.49, width: 40, height: 37)
             ],
             items: [
-                item(.petChat, assetName: "book_house_pet_chat", x: 0.30, y: 0.48, width: 36, height: 34, scale: 0.92),
+                item(.petChat, assetName: "book_house_vanity", x: 0.30, y: 0.48, width: 36, height: 34, scale: 0.92),
                 item(.wardrobe, assetName: "book_house_wardrobe", x: 0.80, y: 0.57, width: 72, height: 107, scale: 1.05, isHorizontallyFlipped: true),
                 item(.calendar, assetName: "book_house_calendar", x: 0.58, y: 0.55, width: 48, height: 57, scale: 0.96),
-                item(.petHome, assetName: "book_house_pet_home", x: 0.40, y: 0.50, width: 45, height: 41, scale: 0.98),
+                item(.petHome, assetName: "book_house_phone", x: 0.40, y: 0.50, width: 45, height: 41, scale: 0.98),
                 item(.magicSticker, assetName: "book_house_magic_sticker", x: 0.36, y: 0.79, width: 44, height: 35, scale: 0.94, isHorizontallyFlipped: true),
                 item(.wealth, assetName: "book_house_wealth", x: 0.51, y: 0.72, width: 78, height: 75, scale: 1.12),
                 item(.depositPlan, assetName: "book_house_deposit_plan", x: 0.72, y: 0.82, width: 56, height: 50, scale: 1.04),

@@ -24,7 +24,6 @@
 | 累计尾款全部付清 | `WardrobeOperationFeedback.paidBalance(for:paymentID:)` | 以尾款支付流水 ID 防重，奖励 +200 |
 | 首次功能体验/引导完成 | `RewardManager.triggerReward` | 获取回执并自动进入同一队列；引导结束后展示 |
 | 删除确认、价格方式选择、必须处理的错误 | SwiftUI `.alert/.confirmationDialog/.sheet` | 需要用户决策时保留系统弹窗；页面已完成选择时直接执行，避免重复询问；成功后走统一反馈 |
-| 魔法任务完成/待解锁卡片 | `MagicTaskCompletionManager` | 保存功能进度与交互卡片；普通反馈队列非空时暂缓显示卡片，避免叠在一起 |
 | 功能解锁大卡片 | `FeatureUnlockToast/GlobalUnlockNotificationOverlay` | 保留解锁确认和导航，不承担鱼币记账 |
 | 萌宠喂食、触摸飘字、主题切换动画 | 既有宠物/动画系统 | 是动作动画，不能据此判断奖励到账，也不能再重复发成功提示 |
 
@@ -99,7 +98,7 @@ OperationFeedbackCenter.shared.succeeded(
 | SwiftData / ImageManager | 商品图片先变为衣橱长期引用，整组记录保存成功后才进入完成流程；失败回滚，不报成功、不发币 |
 | 鱼币钱包 / PetDataManager | 基于最新内存余额计算额度，余额和防重标识同快照保存；不修改喵币、骨头币 |
 | `petStatusDidUpdateExternally` | 本地快照提交后通知钱包、宠物、VIP/IAP 等已有订阅方刷新；不在视图自己改余额 |
-| 魔法任务 / FeatureUnlockManager | 入橱后刷新真实衣物数量；任务达标由既有解锁规则判断，提示卡片不是任务完成凭证 |
+| 使用教程 | 用户按需查阅，阅读与播放均不发鱼币。入橱成功仍以实际到账的鱼币显示反馈。 |
 | 心愿尾款 / NotificationManager | 入橱后刷新尾款数据通知与衣物提醒；付清后的取消/确认提醒仍由既有支付业务收尾 |
 | 小组件 / SharedPersistence | 时光馆入橱后同步小组件；手动编辑和支付入口保留各自已存在的同步收尾，避免重复执行 |
 | 图片云同步 | 仍由图片导入成功后的 `ClothingImageSyncService` 执行，成功提示不能代替上传回执 |
@@ -113,8 +112,7 @@ OperationFeedbackCenter.shared.succeeded(
 - 队列顺序展示；后来的复制或错误不能覆盖前一条尚未展示的成功。只按消息 UUID 取消/消费，旧计时器不能移除新消息。
 - 不在页面 `.onAppear` 中订阅奖励事件并自行构造气泡，不写本地 `showToast` 状态或 `asyncAfter` 隐藏计时器。
 - 普通成功/复制默认 1.5 秒，普通信息/警告 2 秒，错误 2.5 秒，成功带奖励 3 秒；VoiceOver 至少 5 秒，并播报文案、实际奖励和说明。消息字体按 Dynamic Type，卡片宽度随窗口变化。
-- 提示被引导或后台暂停时，计时任务取消但消息不消费；重新出现后计时。魔法任务交互卡片暂存其原有队列，普通反馈结束后继续展示。
-- 鱼币卡片保留“查看魔法任务”入口，沿 `.navigateToMagicTasks` 发送导航意图。当前打开的 sheet 仍按原业务自行关闭。
+- 提示被引导或后台暂停时，计时任务取消但消息不消费；重新出现后计时。
 
 ## 8. 验证和维护入口
 

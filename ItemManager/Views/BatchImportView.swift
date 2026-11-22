@@ -44,6 +44,7 @@ struct BatchImportView: View {
                     Text("每张图片将作为一个独立的裙装条目。裙装名称将设置为系列名称。")
                         .font(.caption)
                         .foregroundStyle(.secondary)
+                    UsageTipLink(topic: .batchImport)
                 }
                 
                 Section(header: Text("选择图片 (\(displayedItems.count) 张)")) {
@@ -264,7 +265,6 @@ struct BatchImportView: View {
     private func postOpenedNotificationIfNeeded() {
         guard !hasPostedOpenNotification else { return }
         hasPostedOpenNotification = true
-        NotificationCenter.default.post(name: .batchImportViewOpened, object: nil)
     }
 
     private func loadImages(from items: [PhotosPickerItem]) {

@@ -158,11 +158,6 @@ struct NativeTabNavigation: View {
             case 4: tabName = "timeHall"
             default: tabName = "unknown"
             }
-            NotificationCenter.default.post(
-                name: .homeTabChanged,
-                object: nil,
-                userInfo: ["tab": tabName]
-            )
         }
         .onChange(of: homeTabSelection) { _, _ in
             synchronizeNativeSelection()
@@ -270,7 +265,6 @@ struct NativeTabNavigation: View {
         }
 
         if guideManager.isShowingGuide ||
-            guideManager.isShowingFeatureExperienceGuide ||
             guideManager.isRunningAnimation ||
             guideManager.showPointingVideo {
             reasons.insert(.guideActive)
@@ -787,7 +781,6 @@ struct MainTabView: View {
     @State private var smallWorldDestination: SmallWorldDestination = .menu
     @State private var isPlayingOpeningAnimation = false
     @StateObject private var noticePopupManager = NoticePopupManager.shared
-    @StateObject private var unlockNotificationManager = FeatureUnlockNotificationManager.shared
 
     var body: some View {
         NativeTabNavigation(
@@ -797,7 +790,6 @@ struct MainTabView: View {
             isPlayingOpeningAnimation: $isPlayingOpeningAnimation
         )
         .floatingPetHidden(.noticeModal, isActive: noticePopupManager.isShowing)
-        .floatingPetHidden(.unlockNotification, isActive: unlockNotificationManager.isShowing)
         .floatingPetHidden(.immersiveMedia, isActive: isPlayingOpeningAnimation)
         .overlay {
             if isPlayingOpeningAnimation {
@@ -811,7 +803,6 @@ struct MainTabView: View {
             }
         }
         .noticePopup()
-        .withMagicTaskCompletions()
         // 监听解锁后的跳转通知
         .onReceive(NotificationCenter.default.publisher(for: .navigateToSmallWorldDestination)) { notification in
             if let destination = notification.userInfo?["destination"] as? SmallWorldDestination {
@@ -823,10 +814,9 @@ struct MainTabView: View {
                     }
                 } else {
                     // 未解锁，显示提示
-                    NotificationCenter.default.post(
-                        name: .navigateToMagicTasks,
-                        object: nil
-                    )
+                    if let feature = destination.featureItem {
+                        ToastManager.shared.showWarning(FeatureUnlockManager.shared.getCondition(for: feature).localizedDescription)
+                    }
                 }
             }
         }
@@ -862,180 +852,14 @@ struct MainTabView: View {
                 }
             }
         }
-        .onReceive(NotificationCenter.default.publisher(for: .navigateToMagicTasks)) { _ in
-            // 跳转到"我"Tab，然后显示魔法任务
-            performWithoutRouteContentAnimation {
-                selectedTab = 2 // 切换到"我"Tab
-            }
-            // 延迟后发送通知显示魔法任务
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
-                NotificationCenter.default.post(
-                    name: .showMagicTasks,
-                    object: nil
-                )
-            }
-        }
         .onReceive(NotificationCenter.default.publisher(for: .navigateToPetChat)) { _ in
             // 跳转到萌宠对话页面
             performWithoutRouteContentAnimation {
                 selectedTab = 3
             }
         }
-        .onReceive(NotificationCenter.default.publisher(for: .showFirstUseGuide)) { notification in
-            // 显示功能首次使用引导
-            if let featureString = notification.userInfo?["feature"] as? String,
-               let feature = FeatureItem(rawValue: featureString) {
-                // 跳转到对应功能并显示引导
-                navigateToFeatureWithGuide(feature)
-            }
-        }
-        .onChange(of: smallWorldDestination) { _, newDestination in
-            if case .wealth = newDestination {
-                NotificationCenter.default.post(name: .wealthDestinationOpened, object: nil)
-            }
-        }
     }
 
-    private func navigateToFeatureWithGuide(_ feature: FeatureItem) {
-        let isUnlocked = FeatureUnlockManager.shared.isUnlocked(feature)
-
-        switch feature {
-        case .dataBackup:
-            // 跳转到设置页面的备份功能
-            performWithoutRouteContentAnimation {
-                selectedTab = 2
-            }
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
-                NotificationCenter.default.post(
-                    name: .navigateToSettings,
-                    object: nil,
-                    userInfo: ["feature": "dataBackup"]
-                )
-                startFeatureGuideAfterNavigation(feature)
-            }
-        case .cloudSync:
-            // 跳转到设置页面的iCloud同步功能
-            performWithoutRouteContentAnimation {
-                selectedTab = 2
-            }
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
-                NotificationCenter.default.post(
-                    name: .navigateToSettings,
-                    object: nil,
-                    userInfo: ["feature": "cloudSync"]
-                )
-                startFeatureGuideAfterNavigation(feature)
-            }
-        case .themeCustomize:
-            // 从魔法任务详情页开始，先引导真实返回到「我」页，再找主题配色豆腐块
-            AppFirstLaunchGuideManager.shared.startFeatureExperienceGuide(for: .themeCustomize)
-        case .customColorPersonalization:
-            // 从魔法任务详情页开始，先引导返回「我」，再进入主题配色里的客制化与个性化路径
-            AppFirstLaunchGuideManager.shared.startFeatureExperienceGuide(for: .customColorPersonalization)
-        case .localFileBackupRestore:
-            // 从魔法任务详情页开始：先返回「我」并进入系统与更多，再依次讲解备份/恢复，最后引导首次备份
-            AppFirstLaunchGuideManager.shared.startFeatureExperienceGuide(for: .localFileBackupRestore)
-        case .exportCSV:
-            // 从魔法任务详情页开始，先引导返回「我」，再下滑到系统与更多并点击导出 CSV
-            AppFirstLaunchGuideManager.shared.startFeatureExperienceGuide(for: .exportCSV)
-        case .cloudFileBackupRestore:
-            // 从魔法任务详情页开始，先引导返回「我」，再进入账户与同步完成云端备份体验
-            AppFirstLaunchGuideManager.shared.startFeatureExperienceGuide(for: .cloudFileBackupRestore)
-        case .widgetCustomize:
-            AppFirstLaunchGuideManager.shared.startFeatureExperienceGuide(for: .widgetCustomize)
-        case .ootd:
-            performWithoutRouteContentAnimation {
-                if isUnlocked {
-                    selectedTab = 1
-                    smallWorldDestination = .menu
-                } else {
-                    selectedTab = 0
-                    homeTabSelection = .wardrobe
-                }
-            }
-            startFeatureGuideAfterNavigation(feature)
-        case .ootdDefaultBook:
-            if isUnlocked {
-                performWithoutRouteContentAnimation {
-                    selectedTab = 0
-                    homeTabSelection = .wardrobe
-                }
-                startFeatureGuideAfterNavigation(feature)
-            } else {
-                performWithoutRouteContentAnimation {
-                    selectedTab = 0
-                    homeTabSelection = .wardrobe
-                }
-                startFeatureGuideAfterNavigation(feature)
-            }
-        case .calendar:
-            performWithoutRouteContentAnimation {
-                if isUnlocked {
-                    selectedTab = 1
-                    smallWorldDestination = .menu
-                } else {
-                    selectedTab = 0
-                    homeTabSelection = .wardrobe
-                }
-            }
-            startFeatureGuideAfterNavigation(feature)
-        case .wealth:
-            // 不自动跳转到萌宠对话，按引导第一步由用户手动点击 House 页签
-            AppFirstLaunchGuideManager.shared.startFeatureExperienceGuide(for: .wealth)
-        case .batchImport:
-            performWithoutRouteContentAnimation {
-                selectedTab = 0
-                homeTabSelection = .wardrobe
-            }
-            startFeatureGuideAfterNavigation(feature)
-        case .filterClassic:
-            AppFirstLaunchGuideManager.shared.startFeatureExperienceGuide(for: .filterClassic)
-        case .privacyDisplay:
-            AppFirstLaunchGuideManager.shared.startFeatureExperienceGuide(for: .privacyDisplay)
-        case .tagBrandFieldDisplay:
-            AppFirstLaunchGuideManager.shared.startFeatureExperienceGuide(for: .tagBrandFieldDisplay)
-        case .spaceBook:
-            if !isUnlocked && !FeatureUnlockManager.shared.isUnlocked(.ootd) &&
-                FeatureUnlockManager.shared.checkUnlockCondition(.ootd).met {
-                NotificationCenter.default.post(name: .navigateToMagicTasks, object: nil)
-                startFeatureGuideAfterNavigation(feature, delay: 0.75)
-                return
-            }
-
-            if isUnlocked {
-                // 空间手账引导要求先从「平面」切到「空间」，这里确保步骤2稳定可见
-                UserDefaults.standard.set("平面", forKey: "bookShelfViewMode")
-            }
-            performWithoutRouteContentAnimation {
-                selectedTab = 0
-                homeTabSelection = .wardrobe
-            }
-            startFeatureGuideAfterNavigation(feature)
-        case .batchEdit:
-            // 批量编辑从衣橱列表进入，先回到衣橱页
-            performWithoutRouteContentAnimation {
-                selectedTab = 0
-                homeTabSelection = .wardrobe
-            }
-            startFeatureGuideAfterNavigation(feature)
-        case .aiAnalysis:
-            // 萌宠智能对话引导：从当前页面开始，引导用户返回到「我」界面
-            // 引导流程由 FirstUseGuideOverlay 中的 aiAnalysisGuideContent 处理
-            // 直接启动首次使用引导
-            AppFirstLaunchGuideManager.shared.startFeatureExperienceGuide(for: .aiAnalysis)
-        default:
-            // 兜底：只要在体验引导列表里，就启动引导
-            if FeatureUnlockManager.experienceGuidedFeatures.contains(feature) {
-                startFeatureGuideAfterNavigation(feature)
-            }
-        }
-    }
-
-    private func startFeatureGuideAfterNavigation(_ feature: FeatureItem, delay: TimeInterval = 0.45) {
-        DispatchQueue.main.asyncAfter(deadline: .now() + delay) {
-            AppFirstLaunchGuideManager.shared.startFeatureExperienceGuide(for: feature)
-        }
-    }
 }
 
 // MARK: - 开场视频遮罩

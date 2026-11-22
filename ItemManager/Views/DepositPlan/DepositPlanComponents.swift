@@ -120,27 +120,13 @@ struct TotalBalanceCard: View {
             .padding(.horizontal, 8)
             .padding(.top, 12)
             .alert("功能未解锁".appLocalized, isPresented: $showUnlockAlert) {
-                if let feature = lockedFeature {
-                    if feature.isComingSoonFeature {
-                        Button("我知道啦～".appLocalized, role: .cancel) { }
-                    } else {
-                        Button("取消".appLocalized, role: .cancel) { }
-                        Button("去解锁".appLocalized) {
-                            NotificationCenter.default.post(
-                                name: .navigateToMagicTasks,
-                                object: nil
-                            )
-                        }
-                    }
-                } else {
-                    Button("取消".appLocalized, role: .cancel) { }
-                }
+                Button("知道了".appLocalized, role: .cancel) { }
             } message: {
                 if let feature = lockedFeature {
                     let condition = featureManager.getCondition(for: feature)
                     Text("%@ 尚未解锁\n%@".appLocalized(feature.displayName, condition.localizedDescription))
                 } else {
-                    Text("该功能尚未解锁，请先完成对应任务".appLocalized)
+                    Text("该功能尚未解锁".appLocalized)
                 }
             }
             

@@ -83,7 +83,6 @@ struct SmallWorldHotspotSpec: Identifiable {
     let debugColor: Color
     var label: SmallWorldHotspotLabelSpec? = nil
     var destination: SmallWorldDestination? = nil
-    var guideTargetKey: GuideTargetKey? = nil
     var hitPolicy: SmallWorldHotspotHitPolicy = .exact
     let action: () -> Void
 }
@@ -179,13 +178,6 @@ private struct SmallWorldHotspotNode: View {
 
     var body: some View {
         ZStack {
-            if let key = hotspot.guideTargetKey {
-                Color.clear
-                    .frame(width: interactionRect.width, height: interactionRect.height)
-                    .captureGuideTarget(key)
-                    .position(center)
-                    .allowsHitTesting(false)
-            }
 
             tapButton(
                 rect: interactionRect,

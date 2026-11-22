@@ -398,7 +398,6 @@ struct HomeView: View {
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.colorSchemeContrast) private var colorSchemeContrast
     @ObservedObject private var themeSkinManager = ThemeSkinManager.shared
-    @StateObject private var guideManager = AppFirstLaunchGuideManager.shared
     @StateObject private var tabNavigationManager = TabNavigationManager.shared
     @StateObject private var menuFacetCache = WardrobeMenuFacetCache()
     @StateObject private var draftManager = ClothingEditDraftManager.shared
@@ -699,7 +698,6 @@ struct HomeView: View {
             }
             .onChange(of: showingBatchImportSheet) { _, newValue in
                 if newValue {
-                    NotificationCenter.default.post(name: .wardrobeBatchImportOpened, object: nil)
                 }
             }
             .toolbar {
@@ -780,7 +778,6 @@ struct HomeView: View {
             }
             .onChange(of: showingAddSheet) { _, newValue in
                 if newValue {
-                    NotificationCenter.default.post(name: .wardrobeManualCreateOpened, object: nil)
                 } else {
                     pendingActivityDraft = nil
                 }
@@ -788,24 +785,9 @@ struct HomeView: View {
             .onContinueUserActivity(ClothingEditUserActivity.activityType) { activity in
                 continueClothingEditUserActivity(activity)
             }
-            .onChange(of: isSelectionMode) { _, newValue in
-                NotificationCenter.default.post(
-                    name: .wardrobeSelectionModeChanged,
-                    object: nil,
-                    userInfo: ["isSelectionMode": newValue]
-                )
-            }
-            .onReceive(NotificationCenter.default.publisher(for: .guideRequestWardrobeManualCreate)) { _ in
-                guard selectedTab == .wardrobe else { return }
-                presentWardrobeManualCreate()
-            }
             .onReceive(tabNavigationManager.$pendingWardrobeCreationDraft) { draft in
                 guard let draft else { return }
                 presentWardrobeManualCreate(prefilledWith: draft)
-            }
-            .onReceive(NotificationCenter.default.publisher(for: .guideRequestWardrobeBatchImport)) { _ in
-                guard selectedTab == .wardrobe else { return }
-                presentBatchImport()
             }
             .sheet(isPresented: $showingDepositNotificationSheet) {
                 NavigationStack {
@@ -1177,7 +1159,6 @@ struct HomeView: View {
                     .foregroundStyle(topBarAccentForeground)
             }
         }
-        .captureGuideTarget(.wardrobeDoneSelectionButton)
     }
 
     private var doneSortButton: some View {
@@ -1228,24 +1209,15 @@ struct HomeView: View {
     
     private var moreMenuButton: some View {
         Group {
-            if guideManager.shouldUseCustomGuideMenu(for: .wardrobeMore) {
-                Button {
-                    presentWardrobeMoreGuideMenu()
-                } label: {
-                    moreMenuIcon
-                }
-            } else {
-                // menu-perf: wardrobe more menu
-                Menu {
-                    let _ = MenuPerfSignpost.menuContent("wardrobe.more")
-                    wardrobeMoreMenuContent
-                } label: {
-                    moreMenuIcon
-                        .onTapGesture {
-                            _ = MenuPerfSignpost.menuOpen("wardrobe.more")
-                            notifyWardrobeMoreMenuOpened()
-                        }
-                }
+            // menu-perf: wardrobe more menu
+            Menu {
+                let _ = MenuPerfSignpost.menuContent("wardrobe.more")
+                wardrobeMoreMenuContent
+            } label: {
+                moreMenuIcon
+                    .onTapGesture {
+                        _ = MenuPerfSignpost.menuOpen("wardrobe.more")
+                    }
             }
         }
         .accessibilityIdentifier("wardrobe.moreActions")
@@ -1553,13 +1525,7 @@ struct HomeView: View {
     @State private var continueFromDraft = false
     @State private var pendingActivityDraft: ClothingEditDraft?
 
-    private func notifyWardrobeAddMenuOpened() {
-        NotificationCenter.default.post(name: .wardrobeAddMenuOpened, object: nil)
-    }
 
-    private func notifyWardrobeMoreMenuOpened() {
-        NotificationCenter.default.post(name: .wardrobeMoreMenuOpened, object: nil)
-    }
 
     private var moreMenuIcon: some View {
         HomeThemeSkinToolbarIconShell(descriptor: themedTopBarButtonDescriptor) {
@@ -1596,7 +1562,6 @@ struct HomeView: View {
                 } label: {
                     Label("编辑".appLocalized, systemImage: "pencil.circle")
                 }
-                .captureGuideTarget(.wardrobeEditMenuEntry)
             }
 
             if sortOption == .custom && !isEditing {
@@ -1694,63 +1659,7 @@ struct HomeView: View {
         }
     }
 
-    private func presentWardrobeMoreGuideMenu() {
-        notifyWardrobeMoreMenuOpened()
-        guideManager.presentGuideMenu(
-            GuideMenuPresentationState(
-                scenario: .wardrobeMore,
-                anchorKey: .wardrobeMoreMenuButton,
-                width: 240,
-                submenuDepth: 0,
-                items: wardrobeMoreGuideMenuItems()
-            )
-        )
-    }
 
-    private func wardrobeMoreGuideMenuItems() -> [GuideMenuItem] {
-        var items: [GuideMenuItem] = [
-            .action(
-                title: "搜索",
-                systemImage: "magnifyingglass",
-                action: openWardrobeSearch
-            )
-        ]
-
-        if selectedTab == .wardrobe {
-            items.append(.divider)
-
-            items.append(.action(title: "我的收纳柜", systemImage: "cabinet", action: openStorageDrawer))
-
-            if !isSelectionMode {
-                items.append(
-                    .action(
-                        title: "编辑",
-                        systemImage: "pencil.circle",
-                        isHighlighted: true,
-                        action: enterWardrobeSelectionMode
-                    )
-                )
-            }
-
-            if sortOption == .custom && !isEditing {
-                items.append(
-                    .action(
-                        title: "调整顺序",
-                        systemImage: "list.number",
-                        action: startWardrobeCustomSortEditing
-                    )
-                )
-            }
-
-            if AppFeatureRegistry.descriptor(for: .magicSticker).isAvailableInUI {
-                items.append(.action(title: "DIY搭配", systemImage: "tshirt.fill", action: {
-                    TabNavigationManager.shared.openDIYOutfitFromWardrobe()
-                }))
-            }
-        }
-
-        return items
-    }
 
     private func continueWardrobeDraft() {
         pendingActivityDraft = nil
@@ -1818,14 +1727,12 @@ struct HomeView: View {
         } label: {
             Label("手动创建".appLocalized, systemImage: "square.and.pencil")
         }
-        .captureGuideTarget(.wardrobeManualCreateEntry)
 
         Button {
             presentBatchImport()
         } label: {
             Label("批量导入".appLocalized, systemImage: "square.and.arrow.down.on.square")
         }
-        .captureGuideTarget(.wardrobeBatchImportEntry)
 
         if networkManager.canShowNetworkUI() {
             Button {
@@ -1836,88 +1743,23 @@ struct HomeView: View {
         }
     }
 
-    private func presentWardrobeAddGuideMenu() {
-        notifyWardrobeAddMenuOpened()
-        guideManager.presentGuideMenu(
-            GuideMenuPresentationState(
-                scenario: .wardrobeAdd,
-                anchorKey: .wardrobeAddButton,
-                width: 250,
-                submenuDepth: 0,
-                items: wardrobeAddGuideMenuItems()
-            )
-        )
-    }
 
-    private func wardrobeAddGuideMenuItems() -> [GuideMenuItem] {
-        var items: [GuideMenuItem] = []
-        let feature = guideManager.currentFeatureExperienceFeature
-        let highlightBatchImport = feature == .batchImport && FeatureUnlockManager.shared.isUnlocked(.batchImport)
-        let highlightManualCreate = feature == .batchImport && !highlightBatchImport
-
-        if draftManager.hasPersistedDraft {
-            items.append(
-                .action(
-                    title: "从上次未保存继续",
-                    systemImage: "doc.badge.clock",
-                    action: continueWardrobeDraft
-                )
-            )
-            items.append(.divider)
-        }
-
-        items.append(
-            .action(
-                title: "手动创建",
-                systemImage: "square.and.pencil",
-                isHighlighted: highlightManualCreate,
-                action: presentWardrobeManualCreate
-            )
-        )
-        items.append(
-            .action(
-                title: "批量导入",
-                systemImage: "square.and.arrow.down.on.square",
-                isHighlighted: highlightBatchImport,
-                action: presentBatchImport
-            )
-        )
-
-        if networkManager.canShowNetworkUI() {
-            items.append(
-                .action(
-                    title: "从社区导入",
-                    systemImage: "icloud.and.arrow.down",
-                    action: presentCommunityImportAlert
-                )
-            )
-        }
-
-        return items
-    }
     
     private var addButton: some View {
         Group {
-            if guideManager.shouldUseCustomGuideMenu(for: .wardrobeAdd) {
-                Button {
-                    presentWardrobeAddGuideMenu()
-                } label: {
-                    addButtonIcon
-                }
-            } else {
-                // menu-perf: wardrobe add menu
-                Menu {
-                    let _ = MenuPerfSignpost.menuContent("wardrobe.add")
-                    wardrobeAddMenuContent
-                } label: {
-                    addButtonIcon
-                        .onTapGesture {
-                            _ = MenuPerfSignpost.menuOpen("wardrobe.add")
-                            notifyWardrobeAddMenuOpened()
-                        }
-                }
+            // menu-perf: wardrobe add menu
+            Menu {
+                let _ = MenuPerfSignpost.menuContent("wardrobe.add")
+                wardrobeAddMenuContent
+            } label: {
+                addButtonIcon
+                    .onTapGesture {
+                        _ = MenuPerfSignpost.menuOpen("wardrobe.add")
+                    }
             }
         }
+        .accessibilityLabel("添加裙装".appLocalized)
+        .accessibilityIdentifier("wardrobe.add")
         .alert("该功能敬请期待，联网版本激情开拓中～！".appLocalized, isPresented: $showingCommunityImportAlert) {
             Button("好的".appLocalized, role: .cancel) { }
         }

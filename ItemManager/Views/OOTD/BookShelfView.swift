@@ -42,7 +42,7 @@ struct BookShelfView: View {
                     guard FeatureUnlockManager.shared.isVisible(.spaceBook) else { return }
                     if !FeatureUnlockManager.shared.isUnlocked(.spaceBook) {
                         viewMode = .planar
-                        ToastManager.shared.showWarning("请先完成「空间手帐」任务，再进入「空间」页签".appLocalized)
+                        ToastManager.shared.showWarning(FeatureUnlockManager.shared.getCondition(for: .spaceBook).localizedDescription)
                         return
                     }
                 }
@@ -208,9 +208,6 @@ struct BookShelfView: View {
             .onReceive(NotificationCenter.default.publisher(for: .ootdRestoreCompleted)) { _ in
                 handleRestoreCompleted()
             }
-            .onChange(of: showingNewBookAlert) { _, isVisible in
-                postBookCreationPromptVisibilityChanged(isVisible: isVisible)
-            }
             .onChange(of: books) { _, newBooks in
                 handleBooksChanged(newBooks)
             }
@@ -229,9 +226,6 @@ struct BookShelfView: View {
             .onChange(of: navigateToBookID) { _, newBookID in
                 handleNavigateToBookChange(newBookID)
             }
-            .onDisappear {
-                postBookCreationPromptVisibilityChanged(isVisible: false)
-            }
     }
 
     private func openBook(_ book: BookGroup) {
@@ -247,8 +241,6 @@ struct BookShelfView: View {
     private func handleBookDetailBack() {
         navigationPath.removeLast()
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) {
-            NotificationCenter.default.post(name: .ootdReturnedToShelfFromDetail, object: nil)
-            notifyOotdShelfGuideState()
         }
     }
 
@@ -276,7 +268,6 @@ struct BookShelfView: View {
         book.lastModified = Date()
         modelContext.insert(book)
         try? modelContext.save()
-        NotificationCenter.default.post(name: .ootdBookCreated, object: nil)
     }
 
     private func confirmDeleteBook() {
@@ -294,24 +285,14 @@ struct BookShelfView: View {
 
     private func handleAppear() {
         isBookSelected = selectedBook != nil
-        notifyOotdShelfGuideState()
     }
 
     private func handleRestoreCompleted() {
         performMigration(source: "restoreCompleted")
-        notifyOotdShelfGuideState()
     }
 
-    private func postBookCreationPromptVisibilityChanged(isVisible: Bool) {
-        NotificationCenter.default.post(
-            name: .ootdBookCreationPromptVisibilityChanged,
-            object: nil,
-            userInfo: ["isVisible": isVisible]
-        )
-    }
 
     private func handleBooksChanged(_ newBooks: [BookGroup]) {
-        notifyOotdShelfGuideState()
         let activeIDs = Set(newBooks.map(\.id))
         selectedBookIDs = selectedBookIDs.intersection(activeIDs)
     }
@@ -356,26 +337,6 @@ struct BookShelfView: View {
         navigateToBookID = nil
     }
 
-    private func notifyOotdShelfGuideState() {
-        let guideManager = AppFirstLaunchGuideManager.shared
-        guard guideManager.currentFeatureExperienceFeature == .ootd ||
-            guideManager.currentFeatureExperienceFeature == .spaceBook else { return }
-
-        guideManager.requestGuideTargetRecapture()
-        let hasUserBooks = hasUserCreatedBooks()
-        let hasUserPages = hasUserCreatedPages()
-        print("[Guide] BookShelf state notify - hasUserBooks: \(hasUserBooks), hasUserPages: \(hasUserPages), totalBooks: \(books.count)")
-        NotificationCenter.default.post(
-            name: .ootdShelfOpened,
-            object: nil,
-            userInfo: ["hasBooks": hasUserBooks, "hasPages": hasUserPages]
-        )
-        NotificationCenter.default.post(
-            name: .ootdBookShelfOpened,
-            object: nil,
-            userInfo: ["hasNonDefaultBooks": hasUserBooks, "hasPages": hasUserPages]
-        )
-    }
     
     /// 检查是否有用户手动创建的非默认手帐
     private func hasUserCreatedBooks() -> Bool {
@@ -467,7 +428,6 @@ struct BookShelfView: View {
 
         selectedBookIDs.removeAll()
         isBatchEditingBooks = false
-        notifyOotdShelfGuideState()
     }
     
     private func updateCover(for book: BookGroup, with item: PhotosPickerItem) {
@@ -519,7 +479,6 @@ struct BookShelfView: View {
             source: source
         )
         if orphanReport.movedToDefaultBook > 0 || orphanReport.createdDefaultBook {
-            notifyOotdShelfGuideState()
         }
     }
 

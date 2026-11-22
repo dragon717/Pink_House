@@ -76,7 +76,7 @@ class TabNavigationManager: ObservableObject {
         let feature = AppFeatureRegistry.descriptor(for: .magicSticker)
         guard feature.isAvailableInUI else { return }
         guard feature.isUnlocked else {
-            NotificationCenter.default.post(name: .navigateToMagicTasks, object: nil)
+            ToastManager.shared.showWarning(FeatureUnlockManager.shared.getCondition(for: .ootdDefaultBook).localizedDescription)
             return
         }
         recordEnteringSmallWorldFromHomeTab(.wardrobe)

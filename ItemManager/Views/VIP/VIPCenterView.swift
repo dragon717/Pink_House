@@ -245,7 +245,6 @@ struct VIPCenterView: View {
                     onConfirm: {
                         let result = vipManager.startTrialPeriod()
                         if result.success {
-                            NotificationCenter.default.post(name: .vipExchangeAttempted, object: nil)
                         }
                         alertMessage = result.message
                         showingPurchaseAlert = true
@@ -256,13 +255,7 @@ struct VIPCenterView: View {
                 )
             }
         }
-        .onChange(of: showTrialPopup) { _, isShowing in
-            if !isShowing {
-                AppFirstLaunchGuideManager.shared.resetGuideTargetFrames([.aiAnalysisVIPTrialConfirmButton])
-            }
-        }
         .onAppear {
-            NotificationCenter.default.post(name: .vipCenterOpened, object: nil)
             iconManager.refreshCurrentIcon()
             if vipManager.availablePlans.contains(where: { $0.id == selectedPlanID }) == false {
                 selectedPlanID = vipManager.availablePlans[0].id
@@ -279,9 +272,6 @@ struct VIPCenterView: View {
             withAnimation(.easeInOut(duration: 0.48)) {
                 iconCarouselIndex = (iconCarouselIndex + 1) % iconManager.availableIcons.count
             }
-        }
-        .onDisappear {
-            AppFirstLaunchGuideManager.shared.resetGuideTargetFrames([.aiAnalysisVIPTrialConfirmButton])
         }
         .offerCodeRedemption(isPresented: $showingOfferCodeRedemption) { result in
             if case .failure(let error) = result {
@@ -825,7 +815,6 @@ struct VIPCenterView: View {
                 .shadow(color: Color(hex: "69C7FF").opacity(0.26), radius: 18, x: 0, y: 10)
             }
             .buttonStyle(.plain)
-            .captureGuideTarget(.aiAnalysisExchangeButton)
 
             Button {
                 showCoinStore = true
@@ -1289,7 +1278,6 @@ struct VIPCenterView: View {
     }
 
     private func performPurchase() {
-        NotificationCenter.default.post(name: .vipExchangeAttempted, object: nil)
         let result = vipManager.purchaseVIP(plan: selectedPlan)
         alertMessage = result.message
         showingPurchaseAlert = true

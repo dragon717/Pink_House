@@ -8,7 +8,6 @@
 import SwiftUI
 
 struct SpaceBookToolbar: ToolbarContent {
-    @ObservedObject private var guideManager = AppFirstLaunchGuideManager.shared
     @Binding var isSidebarVisible: Bool
     @Binding var gridModeValue: Int
     @Binding var isEditing: Bool
@@ -71,57 +70,47 @@ struct SpaceBookToolbar: ToolbarContent {
 
                 // More Actions
                 Group {
-                    if guideManager.shouldUseCustomGuideMenu(for: .spaceBookDetailMore) {
+                    Menu {
                         Button {
-                            presentGuideMenuForSpaceBookDetailMore()
+                            showingNewPageAlert = true
                         } label: {
-                            Image(systemName: "ellipsis.circle")
-                                .foregroundStyle(.primary)
+                            Label("新建空间搭配".appLocalized, systemImage: "plus")
                         }
-                    } else {
-                        Menu {
-                            Button {
-                                showingNewPageAlert = true
-                            } label: {
-                                Label("新建空间搭配".appLocalized, systemImage: "plus")
-                            }
 
-                            Button {
-                                showingCoverPicker = true
-                            } label: {
-                                Label("修改手帐封面".appLocalized, systemImage: "photo")
-                            }
-
-                            Button {
-                                onRenameBook()
-                            } label: {
-                                Label("重命名手帐".appLocalized, systemImage: "pencil")
-                            }
-
-                            Divider()
-
-                            // 批量编辑入口
-                            Button {
-                                isBatchEditing = true
-                                selectedPages.removeAll()
-                            } label: {
-                                Label("批量编辑".appLocalized, systemImage: "checkmark.circle")
-                            }
-
-                            Divider()
-
-                            Button {
-                                showingTrash = true
-                            } label: {
-                                Label("垃圾篓".appLocalized, systemImage: "trash")
-                            }
+                        Button {
+                            showingCoverPicker = true
                         } label: {
-                            Image(systemName: "ellipsis.circle")
-                                .foregroundStyle(.primary)
+                            Label("修改手帐封面".appLocalized, systemImage: "photo")
                         }
+
+                        Button {
+                            onRenameBook()
+                        } label: {
+                            Label("重命名手帐".appLocalized, systemImage: "pencil")
+                        }
+
+                        Divider()
+
+                        // 批量编辑入口
+                        Button {
+                            isBatchEditing = true
+                            selectedPages.removeAll()
+                        } label: {
+                            Label("批量编辑".appLocalized, systemImage: "checkmark.circle")
+                        }
+
+                        Divider()
+
+                        Button {
+                            showingTrash = true
+                        } label: {
+                            Label("垃圾篓".appLocalized, systemImage: "trash")
+                        }
+                    } label: {
+                        Image(systemName: "ellipsis.circle")
+                            .foregroundStyle(.primary)
                     }
                 }
-                .captureGuideToolbarIconTarget(.spaceBookDetailMoreMenuButton)
             }
         }
     }
@@ -134,47 +123,4 @@ struct SpaceBookToolbar: ToolbarContent {
         }
     }
 
-    private func presentGuideMenuForSpaceBookDetailMore() {
-        guideManager.presentGuideMenu(
-            GuideMenuPresentationState(
-                scenario: .spaceBookDetailMore,
-                anchorKey: .spaceBookDetailMoreMenuButton,
-                width: 240,
-                submenuDepth: 0,
-                items: [
-                    .action(
-                        title: "新建空间书页".appLocalized,
-                        systemImage: "plus",
-                        isHighlighted: true,
-                        action: { showingNewPageAlert = true }
-                    ),
-                    .action(
-                        title: "修改手帐封面".appLocalized,
-                        systemImage: "photo",
-                        action: { showingCoverPicker = true }
-                    ),
-                    .action(
-                        title: "重命名手帐".appLocalized,
-                        systemImage: "pencil",
-                        action: onRenameBook
-                    ),
-                    .divider,
-                    .action(
-                        title: "批量编辑".appLocalized,
-                        systemImage: "checkmark.circle",
-                        action: {
-                            isBatchEditing = true
-                            selectedPages.removeAll()
-                        }
-                    ),
-                    .divider,
-                    .action(
-                        title: "垃圾篓".appLocalized,
-                        systemImage: "trash",
-                        action: { showingTrash = true }
-                    )
-                ]
-            )
-        )
-    }
 }

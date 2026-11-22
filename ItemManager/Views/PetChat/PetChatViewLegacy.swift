@@ -14,7 +14,6 @@ struct PetChatViewLegacy: View {
     @Query(filter: #Predicate<Clothing> { $0.deletedAt == nil }) var clothings: [Clothing]
     
     @StateObject private var petAI = PetAIService.shared
-    @StateObject private var guideManager = AppFirstLaunchGuideManager.shared
     @State private var messages: [PetChatMessage] = []
     @State private var inputText = ""
     @State private var isThinking = false
@@ -41,7 +40,6 @@ struct PetChatViewLegacy: View {
     @State private var showingThemeSwitchOverlay = false
     @State private var activeFeedAnimation: PetFeedAnimationPayload?
     @State private var feedAnimationNonce: Int = 0
-    @State private var lastInjectedAIAnalysisGuideCaptureVersion: UInt = 0
     @State private var petDialogueAction: String = "idle"
     @State private var isPetDialogueTouching = false
     @State private var petDialogueTouchReleaseWorkItem: DispatchWorkItem?
@@ -331,7 +329,6 @@ struct PetChatViewLegacy: View {
                     loadInitialGreeting()
                 }
                 presentInitialAdoptionSheetIfNeeded()
-                ensureGuideEmbeddedOptionMessageIfNeeded(forceRefreshForCurrentGuideSession: true)
                 configureAIService()
                 // 首次进入萌宠对话页面时，自动展开搜索栏
                 if !hasEnteredOnce {
@@ -350,9 +347,6 @@ struct PetChatViewLegacy: View {
                 petDialogueTouchStartTime = nil
             }
             .animation(.spring(response: 0.32, dampingFraction: 0.86), value: adoptionViewModel.presentedFundingPrompt?.id)
-            .onChange(of: guideManager.currentFeatureExperienceFeature?.rawValue) { _, _ in
-                ensureGuideEmbeddedOptionMessageIfNeeded(forceRefreshForCurrentGuideSession: true)
-            }
             .onChange(of: messages.count) { _, _ in
                 PetChatTranscriptStore.save(messages: messages)
             }
@@ -539,56 +533,7 @@ struct PetChatViewLegacy: View {
         return PetWidgetSuggestionBuilder.onboardingWidgets()
     }
 
-    private func isAIAnalysisGuideInjectedMessage(_ message: PetChatMessage) -> Bool {
-        guard !message.isUser,
-              let widgets = message.widgets,
-              widgets.count == 1 else { return false }
 
-        let widget = widgets[0]
-        return widget.type == .quickOptions &&
-            widget.title == "先点对话里的引导选项" &&
-            widget.options.count == 1 &&
-            widget.options[0].command == "weather_guidance"
-    }
-
-    private func ensureGuideEmbeddedOptionMessageIfNeeded(forceRefreshForCurrentGuideSession: Bool = false) {
-        guard guideManager.currentFeatureExperienceFeature == .aiAnalysis else { return }
-
-        let currentGuideCaptureVersion = guideManager.guideTargetCaptureVersion
-        let shouldRefreshForSession =
-            forceRefreshForCurrentGuideSession &&
-            lastInjectedAIAnalysisGuideCaptureVersion != currentGuideCaptureVersion
-
-        if shouldRefreshForSession {
-            // 重开引导时丢掉旧的专用提示，改为补一条新的可见入口，避免目标只停留在历史记录里。
-            messages.removeAll(where: isAIAnalysisGuideInjectedMessage)
-        }
-
-        let hasGuideOption = messages.contains { message in
-            (message.widgets ?? []).contains { widget in
-                widget.options.contains { $0.command == "weather_guidance" }
-            }
-        }
-        guard shouldRefreshForSession || !hasGuideOption else { return }
-
-        let guideWidget = PetWidgetData(
-            type: .quickOptions,
-            title: "先点对话里的引导选项",
-            subtitle: "这个按钮嵌在聊天窗口里，点一下就能开始体验。",
-            options: [
-                PetWidgetOption(title: "看天气穿搭（引导）", command: "weather_guidance", icon: "cloud.sun.fill")
-            ]
-        )
-        messages.append(
-            PetChatMessage(
-                text: "先试试这颗嵌入在对话窗口里的引导按钮吧～",
-                isUser: false,
-                isAIGenerated: true,
-                widgets: [guideWidget]
-            )
-        )
-        lastInjectedAIAnalysisGuideCaptureVersion = currentGuideCaptureVersion
-    }
     
     private func sendMessage() {
         let userText = inputText.trimmingCharacters(in: .whitespacesAndNewlines)

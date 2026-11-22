@@ -9,7 +9,6 @@ struct BookDetailView: View {
     @Binding var navigationPath: NavigationPath
     @Environment(\.modelContext) private var modelContext
     @Environment(\.colorScheme) private var colorScheme
-    @StateObject var guideManager = AppFirstLaunchGuideManager.shared
 
     @Binding var isSidebarVisible: Bool
     var onBack: (() -> Void)?
@@ -287,9 +286,6 @@ struct BookDetailView: View {
             .onAppear {
                 // 每次进入视图时重新获取书页数据
                 loadPages()
-                // 发送通知用于空间手帐前置任务引导（附带书页状态）
-                let hasPages = sortedPages.contains { $0.deletedAt == nil }
-                NotificationCenter.default.post(name: .ootdBookDetailOpened, object: nil, userInfo: ["hasPages": hasPages])
             }
             .onReceive(NotificationCenter.default.publisher(for: .ootdRestoreCompleted)) { _ in
                 loadPages()
@@ -555,8 +551,6 @@ struct BookDetailView: View {
         book.lastModified = Date()
         try? modelContext.save()
         loadPages()
-        // 发送通知用于空间手帐引导
-        NotificationCenter.default.post(name: .ootdPageCreated, object: nil)
     }
 
     func insertPage(after page: Outfit) {

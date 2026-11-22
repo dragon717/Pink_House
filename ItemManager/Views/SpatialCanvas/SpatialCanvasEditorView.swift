@@ -160,7 +160,6 @@ struct SpatialCanvasEditorView: View {
                         }
                     }
                 )
-                .captureGuideTarget(.spatialCanvasToolbar)
                 .padding(.leading, 8)
                 .padding(.bottom, 8)
             }
@@ -227,7 +226,6 @@ struct SpatialCanvasEditorView: View {
             }
         }
         .onAppear {
-            NotificationCenter.default.post(name: .spatialCanvasEditorOpened, object: nil)
             loadExistingData()
 
             // 延迟显示

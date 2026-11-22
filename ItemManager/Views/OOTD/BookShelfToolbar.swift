@@ -8,7 +8,6 @@
 import SwiftUI
 
 struct BookShelfToolbar: ToolbarContent {
-    @ObservedObject private var guideManager = AppFirstLaunchGuideManager.shared
     @Binding var viewMode: BookShelfView.ViewMode
     @Binding var selectedBook: BookGroup?
     @Binding var isSpatialBookSelected: Bool
@@ -40,7 +39,6 @@ struct BookShelfToolbar: ToolbarContent {
                     }
                     .pickerStyle(.segmented)
                     .frame(width: 160)
-                    .captureGuideTarget(.spaceBookModeTabs)
                 }
             }
         }
@@ -79,48 +77,35 @@ struct BookShelfToolbar: ToolbarContent {
             }
 
             Group {
-                if guideManager.shouldUseCustomGuideMenu(for: .ootdShelfMore) {
+                Menu {
                     Button {
-                        presentGuideMenuForShelfMore()
+                        createOotdBook()
                     } label: {
-                        moreMenuIcon
+                        Label("新建手帐".appLocalized, systemImage: "plus.rectangle.on.folder")
                     }
-                } else {
-                    Menu {
-                        Button {
-                            createOotdBook()
-                        } label: {
-                            Label("新建手帐".appLocalized, systemImage: "plus.rectangle.on.folder")
-                        }
 
-                        Divider()
+                    Divider()
 
-                        Button {
-                            beginBatchDelete()
-                        } label: {
-                            Label("批量删除".appLocalized, systemImage: "checkmark.circle")
-                        }
-                        .disabled(books.isEmpty)
-
-                        Button {
-                            showingTrash = true
-                        } label: {
-                            Label("垃圾篓".appLocalized, systemImage: "trash")
-                        }
+                    Button {
+                        beginBatchDelete()
                     } label: {
-                        moreMenuIcon
-                            .onTapGesture {
-                                notifyShelfMoreMenuOpened()
-                            }
+                        Label("批量删除".appLocalized, systemImage: "checkmark.circle")
                     }
-                    .simultaneousGesture(
-                        TapGesture().onEnded {
-                            notifyShelfMoreMenuOpened()
-                        }
-                    )
+                    .disabled(books.isEmpty)
+
+                    Button {
+                        showingTrash = true
+                    } label: {
+                        Label("垃圾篓".appLocalized, systemImage: "trash")
+                    }
+                } label: {
+                    moreMenuIcon
                 }
+                .simultaneousGesture(
+                    TapGesture().onEnded {
+                    }
+                )
             }
-            .captureGuideTarget(.ootdShelfMoreMenuButton)
         }
     }
 
@@ -164,9 +149,6 @@ struct BookShelfToolbar: ToolbarContent {
             .foregroundStyle(.primary)
     }
 
-    private func notifyShelfMoreMenuOpened() {
-        NotificationCenter.default.post(name: .ootdShelfMoreMenuOpened, object: nil)
-    }
 
     private func createOotdBook() {
         newBookName = ""
@@ -189,34 +171,4 @@ struct BookShelfToolbar: ToolbarContent {
         }
     }
 
-    private func presentGuideMenuForShelfMore() {
-        notifyShelfMoreMenuOpened()
-        guideManager.presentGuideMenu(
-            GuideMenuPresentationState(
-                scenario: .ootdShelfMore,
-                anchorKey: .ootdShelfMoreMenuButton,
-                width: 220,
-                submenuDepth: 0,
-                items: [
-                    .action(
-                        title: "新建手帐".appLocalized,
-                        systemImage: "plus.rectangle.on.folder",
-                        isHighlighted: true,
-                        action: createOotdBook
-                    ),
-                    .divider,
-                    .action(
-                        title: "批量删除".appLocalized,
-                        systemImage: "checkmark.circle",
-                        action: beginBatchDelete
-                    ),
-                    .action(
-                        title: "垃圾篓".appLocalized,
-                        systemImage: "trash",
-                        action: { showingTrash = true }
-                    )
-                ]
-            )
-        )
-    }
 }

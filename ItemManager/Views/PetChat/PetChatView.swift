@@ -37,7 +37,6 @@ struct PetChatView: View {
     @Query(filter: #Predicate<Clothing> { $0.deletedAt == nil }) var clothings: [Clothing]
 
     @StateObject private var petAI = PetAIService.shared
-    @StateObject private var guideManager = AppFirstLaunchGuideManager.shared
     @State private var messages: [PetChatMessage] = []
     @State private var inputText = ""
     @State private var iPadSearchFocusRequestID = 0
@@ -63,7 +62,6 @@ struct PetChatView: View {
     @State private var isChatScrollPinnedToTop = true
     @State private var initialHistoryMessageIDs = Set<UUID>()
     @State private var lockedWelcomeTimestamp = Date()
-    @State private var lastInjectedAIAnalysisGuideCaptureVersion: UInt = 0
 
     // 搭配建议相关状态
     @State private var selectedOutfitClothings: [Clothing] = []
@@ -253,23 +251,6 @@ struct PetChatView: View {
         .padding(.top, 20)
     }
 
-    private var guideSearchBarCaptureAnchor: some View {
-        GeometryReader { proxy in
-            let searchFrame = CGRect(
-                x: 16,
-                y: max(proxy.safeAreaInsets.top + 56, 94),
-                width: proxy.size.width - 32,
-                height: 44
-            )
-
-            Color.clear
-                .frame(width: searchFrame.width, height: searchFrame.height)
-                .position(x: searchFrame.midX, y: searchFrame.midY)
-                .captureGuideTarget(.petChatSearchBar)
-                .allowsHitTesting(false)
-        }
-        .allowsHitTesting(false)
-    }
 
     private var iPadSearchInputBar: some View {
         PetChatiPadInputBar(
@@ -281,7 +262,6 @@ struct PetChatView: View {
             focusRequestID: iPadSearchFocusRequestID,
             onFocusChange: handleInlineSearchFocusChange
         )
-        .captureGuideTarget(.petChatSearchBar)
     }
 
     var body: some View {
@@ -468,11 +448,6 @@ struct PetChatView: View {
                     }
                 }
             }
-            .overlay(alignment: .top) {
-                if !usesInlinePetSearchInput {
-                    guideSearchBarCaptureAnchor
-                }
-            }
             .safeAreaInset(edge: .bottom) {
                 if usesInlinePetSearchInput {
                     iPadSearchInputBar
@@ -483,7 +458,6 @@ struct PetChatView: View {
                     loadInitialGreeting()
                 }
                 presentInitialAdoptionSheetIfNeeded()
-                ensureGuideEmbeddedOptionMessageIfNeeded(forceRefreshForCurrentGuideSession: true)
                 // 配置 AI 服务
                 configureAIService()
                 // 首次进入萌宠对话页面时，自动展开搜索栏
@@ -498,9 +472,6 @@ struct PetChatView: View {
                     }
                 }
                 syncPetDialogueAmbientAction(force: true)
-            }
-            .onChange(of: guideManager.currentFeatureExperienceFeature?.rawValue) { _, _ in
-                ensureGuideEmbeddedOptionMessageIfNeeded(forceRefreshForCurrentGuideSession: true)
             }
             .onReceive(NotificationCenter.default.publisher(for: .autoExpandPetChatSearch)) { _ in
                 if usesInlinePetSearchInput {
@@ -916,56 +887,7 @@ struct PetChatView: View {
         return PetWidgetSuggestionBuilder.onboardingWidgets()
     }
 
-    private func isAIAnalysisGuideInjectedMessage(_ message: PetChatMessage) -> Bool {
-        guard !message.isUser,
-              let widgets = message.widgets,
-              widgets.count == 1 else { return false }
 
-        let widget = widgets[0]
-        return widget.type == .quickOptions &&
-            widget.title == "先点对话里的引导选项" &&
-            widget.options.count == 1 &&
-            widget.options[0].command == "weather_guidance"
-    }
-
-    private func ensureGuideEmbeddedOptionMessageIfNeeded(forceRefreshForCurrentGuideSession: Bool = false) {
-        guard guideManager.currentFeatureExperienceFeature == .aiAnalysis else { return }
-
-        let currentGuideCaptureVersion = guideManager.guideTargetCaptureVersion
-        let shouldRefreshForSession =
-            forceRefreshForCurrentGuideSession &&
-            lastInjectedAIAnalysisGuideCaptureVersion != currentGuideCaptureVersion
-
-        if shouldRefreshForSession {
-            // 重开引导时丢掉旧的专用提示，改为补一条新的可见入口，避免目标只停留在历史记录里。
-            messages.removeAll(where: isAIAnalysisGuideInjectedMessage)
-        }
-
-        let hasGuideOption = messages.contains { message in
-            (message.widgets ?? []).contains { widget in
-                widget.options.contains { $0.command == "weather_guidance" }
-            }
-        }
-        guard shouldRefreshForSession || !hasGuideOption else { return }
-
-        let guideWidget = PetWidgetData(
-            type: .quickOptions,
-            title: "先点对话里的引导选项",
-            subtitle: "这个按钮嵌在聊天窗口里，点一下就能开始体验。",
-            options: [
-                PetWidgetOption(title: "看天气穿搭（引导）", command: "weather_guidance", icon: "cloud.sun.fill")
-            ]
-        )
-        messages.append(
-            PetChatMessage(
-                text: "先试试这颗嵌入在对话窗口里的引导按钮吧～",
-                isUser: false,
-                isAIGenerated: true,
-                widgets: [guideWidget]
-            )
-        )
-        lastInjectedAIAnalysisGuideCaptureVersion = currentGuideCaptureVersion
-    }
 
     // 发送消息
     private func sendMessage() {

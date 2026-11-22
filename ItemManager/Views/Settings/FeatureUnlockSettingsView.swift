@@ -7,9 +7,12 @@ struct FeatureUnlockSettingsView: View {
     @Environment(ThemeManager.self) private var themeManager
     @Environment(\.dismiss) private var dismiss
 
-    // 只获取通过魔法任务解锁的功能
-    private var magicTaskFeatures: [FeatureItem] {
-        manager.getLockableFeatures()
+    // 保留旧版菜单开关，用户仍可重新开启曾经隐藏的项目。
+    private var managedFeatures: [FeatureItem] {
+        FeatureItem.allCases.filter { feature in
+            feature.retiredTaskCondition != nil ||
+                (!feature.isComingSoonFeature && manager.getCondition(for: feature).type != UnlockConditionType.free.rawValue)
+        }
     }
 
     var body: some View {
@@ -44,7 +47,7 @@ struct FeatureUnlockSettingsView: View {
                             .font(.headline)
                             .foregroundColor(themeManager.primaryTextColor)
 
-                        Text("开启或关闭通过魔法任务解锁的功能\n关闭后功能将从菜单中隐藏")
+                        Text("选择要在菜单中显示的功能")
                             .font(.caption)
                             .foregroundColor(themeManager.secondaryTextColor)
                             .multilineTextAlignment(.center)
@@ -57,14 +60,14 @@ struct FeatureUnlockSettingsView: View {
 
             // 功能开关列表
             Section {
-                ForEach(magicTaskFeatures) { feature in
+                ForEach(managedFeatures) { feature in
                     FeatureToggleRow(feature: feature)
                 }
             } header: {
-                Text("魔法任务功能")
+                Text("菜单功能")
                     .foregroundColor(themeManager.primaryTextColor)
             } footer: {
-                Text("只有已解锁的功能才能开启，未解锁的功能需要先完成魔法任务")
+                Text("已解锁的功能可以随时开启或隐藏")
                     .foregroundColor(themeManager.secondaryTextColor)
             }
         }

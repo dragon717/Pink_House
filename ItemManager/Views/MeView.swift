@@ -28,7 +28,6 @@ struct MeView: View {
     @State private var showingImportAlert = false
     @State private var importMessage = ""
     @State private var showingCloudSyncSheet = false
-    @State private var showMagicTasks = false
     @State private var navigationDestination: String? = nil
     @State private var isAdminUser = false
     @State private var isCheckingAdmin = true
@@ -49,46 +48,6 @@ struct MeView: View {
             showingImportAlert
     }
     
-    // MARK: - 魔法任务卡片背景（适配主题色）
-    private var magicTaskCardBackground: some View {
-        let isDark = colorScheme == .dark
-        let cardColors = themeManager.themeColorConfig.currentTheme(forDarkMode: isDark).cardColors(forDarkMode: isDark)
-        
-        return Group {
-            switch themeManager.cardStyle {
-            case .solid:
-                RoundedRectangle(cornerRadius: 16)
-                    .fill(cardColors.backgroundRGBA.color)
-                    .shadow(color: .black.opacity(0.05), radius: 5, x: 0, y: 2)
-            case .transparent:
-                RoundedRectangle(cornerRadius: 16)
-                    .fill(cardColors.backgroundRGBA.color.opacity(themeManager.transparentOpacity))
-                    .shadow(color: .black.opacity(0.05), radius: 5, x: 0, y: 2)
-            case .fullyTransparent:
-                RoundedRectangle(cornerRadius: 16)
-                    .fill(cardColors.backgroundRGBA.color.opacity(0.3))
-                    .shadow(color: .black.opacity(0.05), radius: 5, x: 0, y: 2)
-            case .tinted:
-                RoundedRectangle(cornerRadius: 16)
-                    .fill(.ultraThinMaterial)
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 16)
-                            .fill(cardColors.backgroundRGBA.color.opacity(themeManager.tintOpacity))
-                    )
-                    .shadow(color: .black.opacity(0.05), radius: 5, x: 0, y: 2)
-            }
-        }
-    }
-    
-    // MARK: - 魔法任务卡片边框（适配主题色）
-    private var magicTaskCardOverlay: some View {
-        let isDark = colorScheme == .dark
-        let cardColors = themeManager.themeColorConfig.currentTheme(forDarkMode: isDark).cardColors(forDarkMode: isDark)
-        
-        return RoundedRectangle(cornerRadius: 16)
-            .stroke(cardColors.accentRGBA.color.opacity(isDark ? 0.3 : 0.2), lineWidth: 1)
-    }
-    
     var body: some View {
         ScrollView {
             VStack(spacing: 32) {
@@ -96,22 +55,22 @@ struct MeView: View {
                     vipSection
                         .padding(.horizontal)
 
-                    // 2. 魔法任务入口
-                    NavigationLink(destination: MagicTasksView(), isActive: $showMagicTasks) {
+                    // 2. 使用教程入口
+                    NavigationLink(destination: UsageGuideView()) {
                         HStack(spacing: 16) {
                             ThemeSkinIconBadge(
-                                systemName: "sparkles",
+                                systemName: "book.pages",
                                 fallbackColor: .pink,
                                 size: 44,
                                 symbolSize: 20
                             )
 
                             VStack(alignment: .leading, spacing: 4) {
-                                Text("魔法任务")
+                                Text("使用教程".appLocalized)
                                     .font(.headline)
                                     .foregroundStyle(themeManager.primaryTextColor)
                                     .themeSkinLegibleText(level: .inline, slot: .sectionCard)
-                                Text("完成任务解锁更多功能")
+                                Text("录入裙装、批量导入与数据备份".appLocalized)
                                     .font(.caption)
                                     .foregroundStyle(themeManager.secondaryTextColor)
                                     .themeSkinLegibleText(level: .inline, slot: .sectionCard)
@@ -138,7 +97,6 @@ struct MeView: View {
                         ) {
                             showingCloudSyncSheet = true
                         }
-                        .captureGuideTarget(.accountSyncEntry)
                         
                         // 梦幻衣橱
                         NavigationLink(destination: WardrobeSettingsView()) {
@@ -150,7 +108,6 @@ struct MeView: View {
                             )
                         }
                         .buttonStyle(PlainButtonStyle())
-                        .captureGuideTarget(.wardrobeSettingsEntry)
                         
                         // House
                         if !AppFeatureID.house.isShipHidden {
@@ -200,7 +157,6 @@ struct MeView: View {
                             )
                         }
                         .buttonStyle(PlainButtonStyle())
-                        .captureGuideTarget(.themeCustomizeEntry)
                         
                         // 底部导航设置
                         NavigationLink(destination: FavoriteMenuSettingsView()) {
@@ -215,7 +171,6 @@ struct MeView: View {
                         
                         // 小组件
                         WidgetSettingsCard()
-                            .captureGuideTarget(.widgetCustomizeEntry)
                         
                         // 回收站
                         NavigationLink(destination: RecycleBinView()) {
@@ -238,7 +193,6 @@ struct MeView: View {
                             )
                         }
                         .buttonStyle(PlainButtonStyle())
-                        .captureGuideTarget(.systemSettingsEntry)
 
                         NavigationLink(destination: LegalAndContactView()) {
                             SettingsGridItem(
@@ -346,9 +300,6 @@ struct MeView: View {
             }
             refreshAdminAccess()
         }
-        .onReceive(NotificationCenter.default.publisher(for: .showMagicTasks)) { _ in
-            showMagicTasks = true
-        }
         .onReceive(NotificationCenter.default.publisher(for: .navigateToSettingsFeature)) { notification in
             if let feature = notification.userInfo?["feature"] as? String {
                 if feature == "cloudSync" || feature == "cloudFileBackupRestore" {
@@ -405,7 +356,6 @@ struct MeView: View {
                     isVIP: true,
                     cardStyle: vipManager.cardStyle
                 )
-                .captureGuideTarget(.aiAnalysisVIPCard)
                 // 隐形链接
                 NavigationLink(destination: VIPCenterView()) {
                     Color.clear
@@ -446,7 +396,6 @@ struct MeView: View {
                 .themeSkinSectionCard(cornerRadius: 20)
             }
             .buttonStyle(PlainButtonStyle())
-            .captureGuideTarget(.aiAnalysisVIPCard)
         }
     }
     
@@ -606,9 +555,6 @@ struct CloudSyncSheetView: View {
                 UserProfileEditView(authManager: authManager)
             }
         }
-        .onAppear {
-            NotificationCenter.default.post(name: .cloudSyncSheetOpened, object: nil)
-        }
         .environment(\.modelContext, modelContext) // Inject context
     }
 
@@ -744,7 +690,6 @@ struct EnhancedUserInfoView: View {
                     .frame(height: 44)
                     .padding(.vertical, 4)
                     .environment(\.locale, LanguageManager.shared.locale)
-                    .captureGuideTarget(.cloudAppleSignInButton)
                 }
                 
                 if let errorMessage = authManager.errorMessage {
@@ -926,7 +871,6 @@ struct CloudSyncControlsView: View {
                         .foregroundStyle(.secondary)
                 }
             }
-            .captureGuideTarget(.iCloudRealtimeSyncSection)
             .onAppear {
                 checkiCloudAccountStatus()
             }
@@ -988,7 +932,6 @@ struct CloudSyncControlsView: View {
                     .disabled(cloudManager.isSyncing || migrationManager.isMigrating)
                 }
             }
-            .captureGuideTarget(.cloudFileBackupSection)
         }
         .padding(.vertical, 8)
         .alert("需要重启应用", isPresented: $showingRestartAlert) {

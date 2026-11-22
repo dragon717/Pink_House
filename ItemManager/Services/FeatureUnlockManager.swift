@@ -25,7 +25,7 @@ enum UnlockConditionType: String, CaseIterable, Identifiable {
         case .loginDays: return "签到解锁".appLocalized
         case .petLevel: return "萌宠等级".appLocalized
         case .redeemCode: return "限时开放".appLocalized
-        case .manual: return "体验完成任务".appLocalized
+        case .manual: return "限时开放".appLocalized
         }
     }
 
@@ -138,9 +138,6 @@ enum FeatureItem: String, CaseIterable, Identifiable {
     // 联网功能
     case networkCommunity = "networkCommunity"
 
-    // 魔法任务
-    case magicTasks = "magicTasks"
-
     var id: String { rawValue }
 
     var displayName: String {
@@ -164,8 +161,6 @@ enum FeatureItem: String, CaseIterable, Identifiable {
             return "客制化配色和个性化".appLocalized
         case .networkCommunity:
             return "联网社区".appLocalized
-        case .magicTasks:
-            return "魔法任务".appLocalized
         case .filterClassic:
             return "个性化偏好".appLocalized
         case .privacyDisplay:
@@ -206,8 +201,6 @@ enum FeatureItem: String, CaseIterable, Identifiable {
             return "paintpalette"
         case .networkCommunity:
             return "network"
-        case .magicTasks:
-            return "sparkles"
         case .filterClassic:
             return "line.3.horizontal.decrease.circle.fill"
         case .privacyDisplay:
@@ -230,75 +223,30 @@ enum FeatureItem: String, CaseIterable, Identifiable {
     // 默认解锁条件配置
     var defaultCondition: UnlockCondition {
         switch self {
-        case .wardrobe, .finalPayment, .recycleBin:
+        case .wardrobe, .finalPayment, .recycleBin, .pet, .dataBackup, .cloudSync,
+             .ootd, .ootdDefaultBook, .wealth, .calendar, .batchImport, .widgetCustomize,
+             .customColorPersonalization, .filterClassic, .privacyDisplay, .tagBrandFieldDisplay,
+             .batchEdit, .localFileBackupRestore, .exportCSV, .cloudFileBackupRestore:
             return .free()
-        case .pet:
-            // 萌宠默认开启
-            return .free()
-        case .ootd:
-            return .clothingCount(5)
-        case .ootdDefaultBook:
-            return .clothingCount(3)
-        case .wealth:
-            return .loginDays(2)
-        case .calendar:
-            return .clothingCount(10)
-        case .dataBackup, .cloudSync:
-            return .free()
-        case .batchImport:
-            return .clothingCount(1)
         case .themeCustomize:
             return .meowCoin(50)
-        case .widgetCustomize:
-            return .loginDays(3)
         case .aiAnalysis:
             return .vip()
-        case .customColorPersonalization:
-            return .manual(description: "体验客制化配色和个性化功能")
-        case .networkCommunity:
+        case .networkCommunity, .spaceBook:
             return .manual(description: "功能暂未开放，敬请期待～")
-        case .magicTasks:
-            return .free()
-        case .filterClassic:
-            return .manual(description: "体验个性化偏好功能")
-        case .privacyDisplay:
-            return .manual(description: "体验隐私显示功能")
-        case .tagBrandFieldDisplay:
-            return .manual(description: "体验标签、品牌与裙装属性管理")
-        case .spaceBook:
-            return .manual(description: "创建一个穿搭手账以及手账书页")
-        case .batchEdit:
-            return .manual(description: "体验批量编辑功能")
-        case .localFileBackupRestore:
-            return .manual(description: "体验本地文件的备份与恢复")
-        case .exportCSV:
-            return .manual(description: "体验导出到 CSV 功能")
-        case .cloudFileBackupRestore:
-            return .manual(description: "体验云端的文件备份与恢复与 iCloud 同步")
         }
     }
 
-    // 是否默认隐藏
-    var isHiddenByDefault: Bool {
-        switch self {
-        case .spaceBook, .networkCommunity:
-            // ponytail: ship-hide unfinished pages; remove from set when ready to ship
-            return true
-        case .magicTasks:
-            return false
-        case .filterClassic, .privacyDisplay, .tagBrandFieldDisplay, .batchEdit, .localFileBackupRestore, .exportCSV, .cloudFileBackupRestore, .customColorPersonalization:
-            return false  // 这些功能默认显示，作为魔法任务可获取鱼币
-        default:
-            return false
-        }
-    }
+    var isHiddenByDefault: Bool { isComingSoonFeature }
 
-    var isPublicUnlockTask: Bool {
+    // 只迁移旧版确实用于入门任务的条件，保留另行配置的权益与可见性。
+    var retiredTaskCondition: UnlockConditionType? {
         switch self {
-        case .spaceBook, .networkCommunity:
-            return false
-        default:
-            return true
+        case .ootd, .ootdDefaultBook, .calendar, .batchImport: return .clothingCount
+        case .wealth, .widgetCustomize: return .loginDays
+        case .customColorPersonalization, .filterClassic, .privacyDisplay, .tagBrandFieldDisplay,
+             .batchEdit, .localFileBackupRestore, .exportCSV, .cloudFileBackupRestore: return .manual
+        default: return nil
         }
     }
 
@@ -336,83 +284,7 @@ enum FeatureItem: String, CaseIterable, Identifiable {
         }
     }
 
-    /// 体验任务引导步数（用于鱼币奖励分档）
-    var experienceGuideStepCount: Int? {
-        switch self {
-        case .filterClassic:
-            return PersonalPreferenceGuideStep.allCases.count
-        case .privacyDisplay:
-            return 4
-        case .tagBrandFieldDisplay:
-            return 6
-        case .spaceBook:
-            return 7
-        case .batchEdit:
-            return 4
-        case .localFileBackupRestore:
-            return 4
-        case .exportCSV:
-            return 4
-        case .cloudFileBackupRestore:
-            return 5
-        case .customColorPersonalization:
-            return 5
-        default:
-            return nil
-        }
-    }
 
-    /// 体验任务鱼币奖励：按引导步数分档
-    var experienceFishCoinReward: Int? {
-        // 个性化偏好引导缩短后，已公布的任务奖励仍为 100 鱼币。
-        if self == .filterClassic { return 100 }
-        guard let stepCount = experienceGuideStepCount else { return nil }
-        switch stepCount {
-        case ...2:
-            return 66
-        case 3...4:
-            return 88
-        case 5:
-            return 100
-        case 6:
-            return 200
-        case 7:
-            return 300
-        default:
-            return 500
-        }
-    }
-}
-
-// MARK: - 统一功能跳转路由（魔法任务/完成提示复用）
-extension FeatureItem {
-    /// 发送跳转通知：保持“任务完成卡片”与“魔法任务详情页”前往行为一致。
-    func postNavigationFromMagicTask() {
-        if let destination = destination {
-            NotificationCenter.default.post(
-                name: .navigateToSmallWorldDestination,
-                object: nil,
-                userInfo: ["destination": destination]
-            )
-        } else if self == .batchImport {
-            NotificationCenter.default.post(
-                name: .navigateToHomeTab,
-                object: nil,
-                userInfo: ["homeTab": "wardrobe"]
-            )
-        } else if self == .aiAnalysis {
-            NotificationCenter.default.post(
-                name: .navigateToPetChat,
-                object: nil
-            )
-        } else if isSettingsFeature {
-            NotificationCenter.default.post(
-                name: .navigateToSettings,
-                object: nil,
-                userInfo: ["feature": rawValue]
-            )
-        }
-    }
 }
 
 // MARK: - 功能项状态（持久化存储）
@@ -433,7 +305,9 @@ enum UnlockResult {
 
 // MARK: - 功能解锁管理器
 final class FeatureUnlockManager: ObservableObject {
-    static let shared = FeatureUnlockManager()
+    static let shared = FeatureUnlockManager(defaults: .standard)
+
+    private let defaults: UserDefaults
 
     // 发布状态供UI绑定
     @Published private(set) var featureStatuses: [String: FeatureStatus] = [:]
@@ -447,10 +321,14 @@ final class FeatureUnlockManager: ObservableObject {
     static let featureUnlockedNotification = Notification.Name("FeatureUnlocked")
     static let featureStatusChangedNotification = Notification.Name("FeatureStatusChanged")
 
-    private init() {
+    init(defaults: UserDefaults) {
+        self.defaults = defaults
         loadData()
         setupDefaultConditions()
     }
+
+    // 无 UI 析构操作，避开旧系统上的主线程析构回部署路径。
+    nonisolated deinit {}
 
     // MARK: - 从磁盘重新加载（用于备份恢复后）
     func reloadFromDisk() {
@@ -466,13 +344,13 @@ final class FeatureUnlockManager: ObservableObject {
     // MARK: - 数据持久化
     private func loadData() {
         // 加载状态
-        if let data = UserDefaults.standard.data(forKey: statusKey),
+        if let data = defaults.data(forKey: statusKey),
            let decoded = try? JSONDecoder().decode([String: FeatureStatus].self, from: data) {
             featureStatuses = decoded
         }
 
         // 加载条件配置
-        if let data = UserDefaults.standard.data(forKey: conditionKey),
+        if let data = defaults.data(forKey: conditionKey),
            let decoded = try? JSONDecoder().decode([String: UnlockCondition].self, from: data) {
             unlockConditions = decoded
         }
@@ -480,13 +358,13 @@ final class FeatureUnlockManager: ObservableObject {
 
     private func saveStatuses() {
         if let encoded = try? JSONEncoder().encode(featureStatuses) {
-            UserDefaults.standard.set(encoded, forKey: statusKey)
+            defaults.set(encoded, forKey: statusKey)
         }
     }
 
     private func saveConditions() {
         if let encoded = try? JSONEncoder().encode(unlockConditions) {
-            UserDefaults.standard.set(encoded, forKey: conditionKey)
+            defaults.set(encoded, forKey: conditionKey)
         }
     }
 
@@ -497,13 +375,17 @@ final class FeatureUnlockManager: ObservableObject {
             let defaultCondition = feature.defaultCondition
             if unlockConditions[feature.rawValue] == nil {
                 unlockConditions[feature.rawValue] = defaultCondition
+            } else if let retired = feature.retiredTaskCondition,
+                      unlockConditions[feature.rawValue]?.type == retired.rawValue {
+                // 新装、升级和恢复旧备份都使用相同的入门规则，保留独立付费条件。
+                unlockConditions[feature.rawValue] = defaultCondition
             } else if feature == .pet {
                 // 萌宠改为默认开启：兼容历史用户旧配置
                 unlockConditions[feature.rawValue] = defaultCondition
             } else if feature == .themeCustomize {
                 // 魔法配色的喵币任务改为“累计消费”，强制覆盖旧版本的即时扣费文案/配置
                 unlockConditions[feature.rawValue] = defaultCondition
-            } else if [.spaceBook, .networkCommunity, .magicTasks].contains(feature) {
+            } else if [.spaceBook, .networkCommunity].contains(feature) {
                 // 对已下线/调整为正式能力的功能，强制覆盖历史条件配置
                 unlockConditions[feature.rawValue] = defaultCondition
             }
@@ -531,6 +413,13 @@ final class FeatureUnlockManager: ObservableObject {
                 var hiddenStatus = getStatus(for: feature)
                 hiddenStatus.isVisible = false
                 featureStatuses[feature.rawValue] = hiddenStatus
+            }
+
+            if getCondition(for: feature).type == UnlockConditionType.free.rawValue,
+               var status = featureStatuses[feature.rawValue], !status.isUnlocked {
+                status.isUnlocked = true
+                status.unlockedBy = "free"
+                featureStatuses[feature.rawValue] = status
             }
 
             if feature == .pet {
@@ -730,11 +619,6 @@ final class FeatureUnlockManager: ObservableObject {
             userInfo: ["feature": feature.rawValue]
         )
 
-        // 添加到常驻任务完成提示（在主线程）
-        // 使用卡片堆叠方式显示，不再显示大卡片弹窗
-        DispatchQueue.main.async {
-            MagicTaskCompletionManager.shared.addCompletion(feature: feature)
-        }
     }
 
     // MARK: - 显示控制
@@ -771,27 +655,12 @@ final class FeatureUnlockManager: ObservableObject {
 
     // MARK: - 辅助方法
 
-    /// 获取所有可见的功能（用于菜单显示）
-    func getVisibleFeatures() -> [FeatureItem] {
-        return FeatureItem.allCases.filter { isVisible($0) }
-    }
-
-    /// 获取所有已解锁的功能
-    func getUnlockedFeatures() -> [FeatureItem] {
-        return FeatureItem.allCases.filter { isUnlocked($0) }
-    }
-
-    /// 获取所有可访问的功能（已解锁且显示）
-    func getAccessibleFeatures() -> [FeatureItem] {
-        return FeatureItem.allCases.filter { canAccess($0) }
-    }
-
     /// 获取需要解锁的功能列表（用于设置页面展示）
     func getLockableFeatures() -> [FeatureItem] {
         return FeatureItem.allCases.filter {
             let condition = getCondition(for: $0)
             return condition.type != UnlockConditionType.free.rawValue &&
-                   $0.isPublicUnlockTask
+                   !$0.isComingSoonFeature
         }
     }
 
@@ -802,32 +671,17 @@ final class FeatureUnlockManager: ObservableObject {
     }
 
     private var cachedClothingCount: Int {
-        UserDefaults.standard.integer(forKey: "clothingCount_cache")
+        defaults.integer(forKey: "clothingCount_cache")
     }
 
     private func getLoginDays() -> Int {
         // 从登录记录获取
-        return UserDefaults.standard.integer(forKey: "loginDays")
+        return defaults.integer(forKey: "loginDays")
     }
 
     /// 更新衣物数量缓存
     func updateClothingCount(_ count: Int) {
-        // 检查更新前是否有满足条件的任务
-        let previouslyUnlockableFeatures = getUnlockableFeatures()
-
-        UserDefaults.standard.set(count, forKey: "clothingCount_cache")
-
-        // 更新后再次检查，找出新达到可解锁状态的任务
-        let currentlyUnlockableFeatures = getUnlockableFeatures()
-        let newlyUnlockableFeatures = currentlyUnlockableFeatures.filter { !previouslyUnlockableFeatures.contains($0) }
-
-        // 显示可解锁提示
-        for feature in newlyUnlockableFeatures {
-            print("🔓 新达到可解锁状态: \(feature.displayName)")
-            DispatchQueue.main.async {
-                MagicTaskCompletionManager.shared.addUnlockable(feature: feature)
-            }
-        }
+        defaults.set(count, forKey: "clothingCount_cache")
     }
 
     /// 使用 SwiftData 安全路径刷新衣物数量缓存。
@@ -835,36 +689,30 @@ final class FeatureUnlockManager: ObservableObject {
     /// 因此统一走 `fetch(_:)` 后本地 count，失败时保留并返回旧缓存，避免启动或编辑流程崩溃。
     @discardableResult
     func refreshClothingCountCache(from context: ModelContext, reason: String = "manual") -> Int {
+        guard unlockConditions.contains(where: { $0.value.type == UnlockConditionType.clothingCount.rawValue }) else {
+            return cachedClothingCount
+        }
         let clothingCount = fetchClothingCountSafely(from: context)
         updateClothingCount(clothingCount)
         print("👗 衣物数量缓存已刷新[\(reason)]: \(clothingCount)")
         return clothingCount
     }
 
-    /// 获取当前可解锁的功能列表（满足条件但未解锁）
-    func getUnlockableFeatures() -> [FeatureItem] {
-        return getLockableFeatures().filter { feature in
-            guard !isUnlocked(feature) else { return false }
-            let check = checkUnlockCondition(feature)
-            return check.met
-        }
-    }
-
     /// 更新登录天数
     func updateLoginDays(_ days: Int) {
-        UserDefaults.standard.set(days, forKey: "loginDays")
+        defaults.set(days, forKey: "loginDays")
     }
 
     // MARK: - 启动时刷新进度
 
-    /// 刷新所有魔法任务的进度数据。
+    /// 刷新功能解锁条件。
     /// 启动关键路径默认只使用缓存，避免 iOS 17.x 在 `fetchCount`/CoreData 计数路径上崩溃。
-    func refreshMagicTaskProgress(modelContext: ModelContext? = nil, refreshClothingCount: Bool = true) {
-        print("🔄 开始刷新魔法任务进度...")
+    func refreshFeatureAccess(modelContext: ModelContext? = nil, refreshClothingCount: Bool = true) {
+        print("🔄 开始刷新功能访问条件...")
 
         // 1. 更新衣物数量。启动阶段可传 refreshClothingCount=false，仅使用缓存完成解锁状态刷新。
         if refreshClothingCount, let context = modelContext {
-            let clothingCount = refreshClothingCountCache(from: context, reason: "magic-task-progress")
+            let clothingCount = refreshClothingCountCache(from: context, reason: "feature-access")
             print("👗 衣物数量已更新: \(clothingCount)")
         } else {
             print("👗 衣物数量使用缓存: \(cachedClothingCount)")
@@ -876,7 +724,7 @@ final class FeatureUnlockManager: ObservableObject {
         // 3. 检查所有未解锁的功能，看是否满足条件并自动解锁
         checkAndAutoUnlockFeatures()
 
-        print("✅ 魔法任务进度刷新完成")
+        print("✅ 功能访问条件刷新完成")
     }
 
     /// 从数据库获取衣物数量（排除已删除的）。

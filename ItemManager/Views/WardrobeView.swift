@@ -800,7 +800,6 @@ struct WardrobeContentView: View {
     private func guideSelectionAnchor<Content: View>(for clothing: Clothing, firstFilteredID: UUID?, @ViewBuilder content: () -> Content) -> some View {
         if clothing.id == firstFilteredID {
             content()
-                .captureGuideTarget(.wardrobeSelectionCard)
         } else {
             content()
         }
@@ -1006,13 +1005,6 @@ struct WardrobeContentView: View {
                     }
                 }
             }
-            .onChange(of: selectedItemIDs) { _, newValue in
-                NotificationCenter.default.post(
-                    name: .wardrobeSelectionChanged,
-                    object: nil,
-                    userInfo: ["selectedCount": newValue.count]
-                )
-            }
             .onAppear {
                 cachedGridColumns = Self.makeGridColumns(for: viewLayout)
                 refreshWardrobeThemeCaches()
@@ -1181,7 +1173,6 @@ struct WardrobeContentView: View {
             }())
             .background(.regularMaterial)
         }
-        .captureGuideTarget(.wardrobeBatchEditToolbar)
     }
 
     private func applySheets<Content: View>(to content: Content) -> some View {
@@ -2248,12 +2239,16 @@ struct WardrobeContentView: View {
                         .foregroundStyle(palette.primaryText)
                         .themeSkinLegibleText(level: .inline, slot: .emptyState)
 
-                    Text(isFiltered ? wardrobeFilteredEmptyDescription : "先添加第一件裙装，衣橱就会在这里慢慢亮起来。".appLocalized)
+                    Text(isFiltered ? wardrobeFilteredEmptyDescription : "点衣橱工具栏的加号，选择「手动创建」。".appLocalized)
                         .font(.subheadline)
                         .multilineTextAlignment(.center)
                         .foregroundStyle(palette.secondaryText)
                         .themeSkinLegibleText(level: .inline, slot: .emptyState)
                         .fixedSize(horizontal: false, vertical: true)
+                }
+
+                if !isFiltered && clothings.isEmpty {
+                    UsageTipLink(topic: .firstGarment)
                 }
 
                 if isFiltered, let onClearFilter {
@@ -2765,7 +2760,6 @@ struct WardrobeStatsView: View {
                         .foregroundStyle(palette.accent)
                         .clipShape(RoundedRectangle(cornerRadius: 8))
                     }
-                    .captureGuideTarget(.wardrobeOotdEntry)
 
                     // 详细统计按钮 - 使用主题次要色
                     NavigationLink(destination: WardrobeStatisticsDetailView(clothings: clothings, filterDescription: filterDescription, onClearFilter: onClearFilter)) {

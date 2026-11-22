@@ -10,7 +10,6 @@ import SwiftData
 import PhotosUI
 
 struct SpatialBookShelfView: View {
-    @StateObject private var guideManager = AppFirstLaunchGuideManager.shared
     @Environment(\.modelContext) private var modelContext
     @Query(filter: #Predicate<SpaceBookGroup> { $0.deletedAt == nil }, sort: \SpaceBookGroup.sortIndex, order: .forward) private var books: [SpaceBookGroup]
 
@@ -185,18 +184,10 @@ struct SpatialBookShelfView: View {
                 selectedBookIDs.removeAll()
             }
         }
-        .onChange(of: books.count) { _, _ in
-            publishSpaceBookShelfGuideDataState()
-        }
-        .onChange(of: showingNewBookAlert) { _, isVisible in
-            postSpaceBookCreationPromptVisibilityChanged(isVisible: isVisible)
-        }
     }
 
     private func applyLifecycleAndToolbar<Content: View>(to content: Content) -> some View {
         content
-            .onAppear(perform: handleViewAppear)
-            .onDisappear(perform: handleViewDisappear)
             .toolbar { bookshelfToolbar }
     }
 
@@ -221,13 +212,6 @@ struct SpatialBookShelfView: View {
                 )
                 modelContext.insert(book)
 
-                if AppFirstLaunchGuideManager.shared.currentFeatureExperienceFeature == .spaceBook {
-                    withAnimation {
-                        selectedBook = book
-                        onSelectionChange?(true)
-                    }
-                    NotificationCenter.default.post(name: .spaceBookDetailOpened, object: nil)
-                }
             }
         }
     }
@@ -322,42 +306,32 @@ struct SpatialBookShelfView: View {
             }
 
             Group {
-                if guideManager.shouldUseCustomGuideMenu(for: .spaceBookShelfMore) {
+                Menu {
                     Button {
-                        presentGuideMenuForSpaceBookShelfMore()
+                        createSpaceBook()
                     } label: {
-                        Image(systemName: "ellipsis.circle")
-                            .foregroundStyle(.primary)
+                        Label("新建空间手帐".appLocalized, systemImage: "plus.rectangle.on.folder")
                     }
-                } else {
-                    Menu {
-                        Button {
-                            createSpaceBook()
-                        } label: {
-                            Label("新建空间手帐".appLocalized, systemImage: "plus.rectangle.on.folder")
-                        }
 
-                        Divider()
+                    Divider()
 
-                        Button {
-                            beginBatchDelete()
-                        } label: {
-                            Label("批量删除".appLocalized, systemImage: "checkmark.circle")
-                        }
-                        .disabled(books.isEmpty)
-
-                        Button {
-                            showingTrash = true
-                        } label: {
-                            Label("垃圾篓".appLocalized, systemImage: "trash")
-                        }
+                    Button {
+                        beginBatchDelete()
                     } label: {
-                        Image(systemName: "ellipsis.circle")
-                            .foregroundStyle(.primary)
+                        Label("批量删除".appLocalized, systemImage: "checkmark.circle")
                     }
+                    .disabled(books.isEmpty)
+
+                    Button {
+                        showingTrash = true
+                    } label: {
+                        Label("垃圾篓".appLocalized, systemImage: "trash")
+                    }
+                } label: {
+                    Image(systemName: "ellipsis.circle")
+                        .foregroundStyle(.primary)
                 }
             }
-            .captureGuideToolbarIconTarget(.spaceBookShelfMoreMenuButton)
         }
     }
 
@@ -416,35 +390,6 @@ struct SpatialBookShelfView: View {
         }
     }
 
-    private func presentGuideMenuForSpaceBookShelfMore() {
-        guideManager.presentGuideMenu(
-            GuideMenuPresentationState(
-                scenario: .spaceBookShelfMore,
-                anchorKey: .spaceBookShelfMoreMenuButton,
-                width: 228,
-                submenuDepth: 0,
-                items: [
-                    .action(
-                        title: "新建空间手帐".appLocalized,
-                        systemImage: "plus.rectangle.on.folder",
-                        isHighlighted: true,
-                        action: createSpaceBook
-                    ),
-                    .divider,
-                    .action(
-                        title: "批量删除".appLocalized,
-                        systemImage: "checkmark.circle",
-                        action: beginBatchDelete
-                    ),
-                    .action(
-                        title: "垃圾篓".appLocalized,
-                        systemImage: "trash",
-                        action: { showingTrash = true }
-                    )
-                ]
-            )
-        )
-    }
 
     @ViewBuilder
     private var bookGridContent: some View {
@@ -617,38 +562,11 @@ struct SpatialBookShelfView: View {
 
         selectedBookIDs.removeAll()
         isBatchEditingBooks = false
-        publishSpaceBookShelfGuideDataState()
     }
 
-    private func handleViewAppear() {
-        publishSpaceBookShelfGuideDataState()
-        NotificationCenter.default.post(name: .spatialBookShelfOpened, object: nil)
-    }
 
-    private func handleViewDisappear() {
-        postSpaceBookCreationPromptVisibilityChanged(isVisible: false)
-        NotificationCenter.default.post(
-            name: .spaceBookShelfDataStateChanged,
-            object: nil,
-            userInfo: ["hasBooks": false]
-        )
-    }
 
-    private func postSpaceBookCreationPromptVisibilityChanged(isVisible: Bool) {
-        NotificationCenter.default.post(
-            name: .spaceBookCreationPromptVisibilityChanged,
-            object: nil,
-            userInfo: ["isVisible": isVisible]
-        )
-    }
 
-    private func publishSpaceBookShelfGuideDataState() {
-        NotificationCenter.default.post(
-            name: .spaceBookShelfDataStateChanged,
-            object: nil,
-            userInfo: ["hasBooks": !books.isEmpty]
-        )
-    }
 }
 
 // MARK: - Space Book Reorderable Drop Delegate

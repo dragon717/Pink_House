@@ -55,15 +55,6 @@ private struct PetQuickOptionsWidget: View {
     let widget: PetWidgetData
     let onAction: (PetWidgetOption) -> Void
 
-    private func guideTarget(for option: PetWidgetOption) -> GuideTargetKey? {
-        let guideManager = AppFirstLaunchGuideManager.shared
-        guard guideManager.isShowingFeatureExperienceGuide,
-              guideManager.currentFeatureExperienceFeature == .aiAnalysis,
-              option.command == "weather_guidance" else {
-            return nil
-        }
-        return .petChatGuideOptionButton
-    }
 
     @ViewBuilder
     private func optionIconView(_ icon: String) -> some View {
@@ -114,9 +105,6 @@ private struct PetQuickOptionsWidget: View {
     @ViewBuilder
     private func optionButton(_ option: PetWidgetOption) -> some View {
         Button {
-            if guideTarget(for: option) != nil {
-                NotificationCenter.default.post(name: .petChatGuideOptionTapped, object: nil)
-            }
             onAction(option)
         } label: {
             Group {
@@ -165,7 +153,6 @@ private struct PetQuickOptionsWidget: View {
             )
         }
         .buttonStyle(.plain)
-        .captureGuideTarget(guideTarget(for: option))
     }
 
     var body: some View {

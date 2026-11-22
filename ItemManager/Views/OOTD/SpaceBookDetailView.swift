@@ -111,32 +111,6 @@ struct SpaceBookDetailView: View {
         mainContent
             .id(refreshTrigger)
             .navigationTitle(isBatchEditing ? "已选择 %d 项".appLocalized(selectedPages.count) : book.title)
-            .onAppear {
-                publishSpaceBookDetailGuideDataState()
-                NotificationCenter.default.post(name: .spaceBookDetailOpened, object: nil)
-            }
-            .onChange(of: sortedPages.count) { _, _ in
-                publishSpaceBookDetailGuideDataState()
-            }
-            .onChange(of: showingNewPageAlert) { _, isVisible in
-                NotificationCenter.default.post(
-                    name: .spaceBookCreationPromptVisibilityChanged,
-                    object: nil,
-                    userInfo: ["isVisible": isVisible]
-                )
-            }
-            .onDisappear {
-                NotificationCenter.default.post(
-                    name: .spaceBookCreationPromptVisibilityChanged,
-                    object: nil,
-                    userInfo: ["isVisible": false]
-                )
-                NotificationCenter.default.post(
-                    name: .spaceBookDetailDataStateChanged,
-                    object: nil,
-                    userInfo: ["hasPages": false]
-                )
-            }
             .toolbar {
                 if isBatchEditing {
                     batchEditingToolbarContent
@@ -162,7 +136,6 @@ struct SpaceBookDetailView: View {
                     let newPage = SpaceOutfit(note: newPageNote, book: book)
                     newPage.sortIndex = (sortedPages.last?.sortIndex ?? 0) + 1
                     modelContext.insert(newPage)
-                    NotificationCenter.default.post(name: .spaceBookPageCreated, object: newPage.id)
                     
                     // 立即保存到磁盘
                     do {
@@ -443,7 +416,6 @@ struct SpaceBookDetailView: View {
         NavigationLink(value: page) {
             SpaceOutfitCard(page: page, width: itemWidth, height: itemHeight)
         }
-        .captureGuideTarget(sortedPages.first?.id == page.id ? .spaceBookFirstPageCard : nil)
         .contextMenu {
             pageContextMenu(for: page)
         }
@@ -504,13 +476,6 @@ struct SpaceBookDetailView: View {
         }
     }
 
-    private func publishSpaceBookDetailGuideDataState() {
-        NotificationCenter.default.post(
-            name: .spaceBookDetailDataStateChanged,
-            object: nil,
-            userInfo: ["hasPages": !sortedPages.isEmpty]
-        )
-    }
     
     private func sharePage(_ page: SpaceOutfit) {
         // 打开分享卡片动画界面

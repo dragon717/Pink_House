@@ -15,9 +15,6 @@ struct PetAdoptionView: View {
     @State private var showInsufficientFundsAlert = false
     @State private var missingCurrencyName = ""
 
-    private var selectedCharacter: PetCharacter {
-        PetCharacter.allCases[safe: currentSelection] ?? .naicha
-    }
     
     var body: some View {
         GeometryReader { geo in
@@ -40,7 +37,6 @@ struct PetAdoptionView: View {
                                 isOwned: viewModel.status.ownedPetIds.contains(pet.id),
                                 price: price,
                                 currency: currency,
-                                adoptButtonGuideTarget: pet == .naicha && currentSelection == index ? .petAdoptionNaichaButton : nil,
                                 onAdopt: {
                                     // Check balance
                                     if price > 0 {
@@ -70,7 +66,6 @@ struct PetAdoptionView: View {
                     .indexViewStyle(.page(backgroundDisplayMode: .always))
                     .frame(width: layout.cardWidth, height: layout.cardHeight)
                     .frame(maxWidth: .infinity)
-                    .captureGuideTarget(.petAdoptionCarousel)
                     
                     Spacer(minLength: layout.verticalInset)
                 }
@@ -79,33 +74,6 @@ struct PetAdoptionView: View {
         }
         .navigationTitle("领养伙伴".appLocalized)
         .navigationBarTitleDisplayMode(.inline)
-        .onAppear {
-            postAdoptionGuideNotification(
-                .petAdoptionGuideSheetPresented,
-                pet: selectedCharacter
-            )
-        }
-        .onChange(of: currentSelection) { _, _ in
-            postAdoptionGuideNotification(
-                .petAdoptionGuideSelectionChanged,
-                pet: selectedCharacter
-            )
-        }
-        .onChange(of: showNameInput) { _, isPresented in
-            guard let pet = selectedPet else { return }
-
-            if isPresented {
-                postAdoptionGuideNotification(
-                    .petAdoptionGuideNamePromptPresented,
-                    pet: pet
-                )
-            } else if !viewModel.status.ownedPetIds.contains(pet.id) {
-                postAdoptionGuideNotification(
-                    .petAdoptionGuideNamePromptDismissed,
-                    pet: pet
-                )
-            }
-        }
         .alert("为它起个名字".appLocalized, isPresented: $showNameInput) {
             TextField("名字".appLocalized, text: $inputName)
             Button("确定".appLocalized) {
@@ -113,10 +81,6 @@ struct PetAdoptionView: View {
                     let name = inputName.trimmingCharacters(in: .whitespacesAndNewlines)
                     let didAdopt = viewModel.adoptPet(pet, name: name.isEmpty ? nil : name)
                     if didAdopt {
-                        postAdoptionGuideNotification(
-                            .petAdoptionGuideCompleted,
-                            pet: pet
-                        )
                         dismiss()
                     }
                 }
@@ -132,16 +96,6 @@ struct PetAdoptionView: View {
         }
     }
 
-    private func postAdoptionGuideNotification(
-        _ name: Notification.Name,
-        pet: PetCharacter
-    ) {
-        NotificationCenter.default.post(
-            name: name,
-            object: nil,
-            userInfo: ["petId": pet.id]
-        )
-    }
 }
 
 struct PetAdoptionCard: View {
@@ -149,7 +103,6 @@ struct PetAdoptionCard: View {
     let isOwned: Bool
     let price: Int
     let currency: PetCurrency
-    let adoptButtonGuideTarget: GuideTargetKey?
     let onAdopt: () -> Void
     
     var body: some View {
@@ -246,7 +199,6 @@ struct PetAdoptionCard: View {
                     .clipShape(Capsule())
                     .shadow(radius: 5)
                 }
-                .captureGuideTarget(adoptButtonGuideTarget)
                 .padding(.horizontal, layout.buttonHorizontalPadding)
                 .padding(.bottom, layout.bottomSpacing)
             }

@@ -14,7 +14,7 @@ struct OperationFeedbackSceneInstaller: UIViewRepresentable {
     }
 
     private var canPresent: Bool {
-        isEnabled && scenePhase == .active && !guide.isShowingGuide && !guide.isShowingFeatureExperienceGuide
+        isEnabled && scenePhase == .active && !guide.isShowingGuide
     }
 
     func makeCoordinator() -> Coordinator { Coordinator(center: center) }

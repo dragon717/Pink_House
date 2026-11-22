@@ -110,7 +110,6 @@ struct SystemSettingsView: View {
                 } label: {
                     Label("导出 CSV (Export CSV)", systemImage: "tablecells")
                 }
-                .captureGuideTarget(.exportCSVEntry)
                 .adaptiveRow()
                 
                 Button {
@@ -118,18 +117,18 @@ struct SystemSettingsView: View {
                 } label: {
                     Label("备份数据 (Backup Data)", systemImage: "externaldrive.badge.plus")
                 }
-                .captureGuideTarget(.localBackupDataAction)
                 .adaptiveRow()
                 
                 Button(action: {
-                    NotificationCenter.default.post(name: .localRestoreTriggered, object: nil)
                     showingRestoreImporter = true
                 }) {
                     Label("恢复数据 (Restore Data)", systemImage: "arrow.clockwise.icloud")
                 }
                 .foregroundColor(.red)
-                .captureGuideTarget(.localRestoreDataAction)
-                .adaptiveRow(showDivider: false)
+                .adaptiveRow()
+
+                UsageTipLink(topic: .backup)
+                    .adaptiveRow(showDivider: false)
             }
             
             // MARK: - 存储与性能
@@ -238,17 +237,6 @@ struct SystemSettingsView: View {
                 )
             }
         }
-        .onAppear {
-            NotificationCenter.default.post(name: .systemSettingsOpened, object: nil)
-        }
-        .onChange(of: pendingConfirmationAction) { _, newValue in
-            if newValue != .backupData {
-                clearLocalBackupConfirmationGuideTargets()
-            }
-        }
-        .onDisappear {
-            clearLocalBackupConfirmationGuideTargets()
-        }
         // Loading Overlay
         .overlay {
             if isLoading {
@@ -271,7 +259,6 @@ struct SystemSettingsView: View {
     // MARK: - Data Actions (Copied from DataManagementView)
     
     private func prepareCSVExport() {
-        NotificationCenter.default.post(name: .exportCSVTriggered, object: nil)
         isLoading = true
         loadingMessage = "正在生成 CSV...".appLocalized
         let container = modelContext.container
@@ -320,7 +307,6 @@ struct SystemSettingsView: View {
     }
     
     private func prepareBackup() {
-        NotificationCenter.default.post(name: .localBackupTriggered, object: nil)
         isLoading = true
         loadingMessage = "正在打包数据，备份需要时间，耐心等待，不要退出本界面...".appLocalized
         let container = modelContext.container
@@ -344,12 +330,6 @@ struct SystemSettingsView: View {
         }
     }
 
-    private func clearLocalBackupConfirmationGuideTargets() {
-        AppFirstLaunchGuideManager.shared.resetGuideTargetFrames([
-            .localBackupConfirmationDialog,
-            .localBackupConfirmButton
-        ])
-    }
     
     private func performRestore() {
         guard let url = restoreURL else { return }
@@ -452,7 +432,6 @@ private struct SystemSettingsBackupConfirmationDialog: View {
                             .background(Color(red: 0.97, green: 0.92, blue: 0.95))
                             .clipShape(Capsule())
                     }
-                    .captureGuideTarget(.localBackupConfirmButton)
                 }
             }
             .padding(.horizontal, 24)
@@ -467,7 +446,6 @@ private struct SystemSettingsBackupConfirmationDialog: View {
                     .stroke(Color.black.opacity(0.04), lineWidth: 1)
             )
             .padding(.horizontal, 24)
-            .captureGuideTarget(.localBackupConfirmationDialog)
         }
     }
 }

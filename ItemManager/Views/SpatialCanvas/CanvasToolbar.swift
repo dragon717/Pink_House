@@ -230,11 +230,9 @@ struct ImportMenuButton: View {
                     .foregroundStyle(.primary.opacity(0.7))
             }
         }
-        .captureGuideTarget(.spatialCanvasImportMenu)
         .buttonStyle(PlainButtonStyle())
         .simultaneousGesture(
             TapGesture().onEnded {
-                NotificationCenter.default.post(name: .spatialCanvasImportMenuOpened, object: nil)
             }
         )
         .pressEvents {
