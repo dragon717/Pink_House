@@ -71,6 +71,27 @@ final class WardrobeStorageCustomIconTests: XCTestCase {
         XCTAssertNotNil(store.image(named: try XCTUnwrap(other.iconImageFile)))
     }
 
+    func testDeletingCabinetRestoresAutomaticClassificationAndReleasesItsIcon() throws {
+        let cabinet = try settings.saveCabinet(name: "出游柜", icon: .star, iconUpdate: .replace(fixture()))
+        let id = try XCTUnwrap(cabinet.customID)
+        let other = try settings.saveCabinet(name: "日常柜", icon: .hat)
+        let item = Clothing(name: "旅行收藏", imagePaths: ["original.jpg"])
+        item.tags = [Tag(name: "背包")]
+        try settings.include(item.id, in: id)
+        XCTAssertEqual(WardrobeStorageInventory.entries(clothings: [item], customCabinets: settings.cabinets).first?.storageID, cabinet.id)
+
+        try settings.deleteCabinet(id: id)
+        try settings.deleteCabinet(id: id)
+        XCTAssertThrowsError(try settings.saveCabinet(id: id, name: "已删除", icon: .hat))
+        let restored = WardrobeStorageSettings(defaults: defaults, iconStore: store)
+        XCTAssertEqual(restored.destinations, WardrobeStorageDestination.defaults + [other])
+        XCTAssertNil(store.image(named: try XCTUnwrap(cabinet.iconImageFile)))
+        let entries = WardrobeStorageInventory.entries(clothings: [item], customCabinets: restored.cabinets)
+        XCTAssertEqual(entries.map(\.storageID), ["bags"])
+        XCTAssertEqual(entries.first?.clothing?.id, item.id)
+        XCTAssertEqual(item.imagePaths, ["original.jpg"])
+    }
+
     func testInvalidNameOrImageCannotReplaceSavedPhotoOrPreferences() throws {
         let destination = try settings.saveCabinet(name: "礼帽柜", icon: .hat, iconUpdate: .replace(fixture()))
         let id = try XCTUnwrap(destination.customID), file = try XCTUnwrap(destination.iconImageFile)

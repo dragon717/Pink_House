@@ -168,7 +168,7 @@ struct WardrobeFilterIndex: Sendable {
         self.snapshots = snapshots.filter {
             !$0.isDeleted && $0.deletedAt == nil &&
             WardrobeStorageCategory.destination(clothingID: $0.id, name: $0.name, types: $0.types,
-                accessories: $0.accessories, customCabinets: cabinets).id == WardrobeStorageCategory.wardrobe.rawValue
+                accessories: $0.accessories, tagNames: $0.tagNames, customCabinets: cabinets).id == WardrobeStorageCategory.wardrobe.rawValue
         }
         var brands: [UUID: Set<Int>] = [:]
         var tags: [UUID: Set<Int>] = [:]

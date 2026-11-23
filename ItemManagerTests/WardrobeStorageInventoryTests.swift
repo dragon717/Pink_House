@@ -74,6 +74,25 @@ final class WardrobeStorageInventoryTests: XCTestCase {
         XCTAssertEqual(WardrobeStorageCategory.classify(name: "收藏", types: "生活"), .wardrobe)
     }
 
+    func testTagFallbackUsesTheSameKeywordsInCabinetsAndHome() {
+        let bag = Clothing(name: "收藏 1", types: "小物", accessories: " ， ")
+        bag.tags = [Tag(name: "心动"), Tag(name: "包")]
+        let kc = Clothing(name: "鞋主题发饰")
+        kc.tags = [Tag(name: "ＫＣ")]
+        let socks = Clothing(name: "收藏 2", accessories: "袜子")
+        socks.tags = [Tag(name: "包")]
+        let dress = Clothing(name: "收藏 3", types: "JSK")
+        dress.tags = [Tag(name: "鞋")]
+        let boots = Clothing(name: "短靴")
+        boots.tags = [Tag(name: "心动")]
+        let items = [bag, kc, socks, dress, boots]
+        let entries = WardrobeStorageInventory.entries(clothings: items)
+        XCTAssertEqual(entries.map(\.category), [.bags, .accessories, .accessories, .wardrobe, .shoes])
+        XCTAssertTrue(entries[0].searchTerms.contains("心动"))
+        let index = WardrobeFilterIndex(snapshots: items.map(WardrobeClothingSnapshot.init(clothing:)), cabinets: [])
+        XCTAssertEqual(index.snapshots.map(\.id), [dress.id])
+    }
+
     func testHomeFilterAndCabinetsPartitionRecordsWithoutDuplicatingSet() {
         let dress = Clothing(name: "JSK＋包＋礼帽（套装）", types: "JSK,小物", accessories: "包,KC")
         dress.accessoryItems = [AccessoryItem(name: "礼帽", price: 20)]

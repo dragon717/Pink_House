@@ -47,20 +47,23 @@ nonisolated enum WardrobeStorageCategory: String, CaseIterable, Identifiable, Ha
         }
     }
 
-    static func classify(name: String, types: String = "", accessories: String = "", fallback: Self = .wardrobe) -> Self {
+    static func classify(name: String, types: String = "", accessories: String = "",
+                         tagNames: [String] = [], fallback: Self = .wardrobe) -> Self {
         let tokens = typeTokens(types)
         // A set belongs to its main garment, even when it also carries 小物 / 包 / KC tags.
         if hasMainGarmentType(types) { return .wardrobe }
         // Legacy imports use the broad 小物 type for shoes and bags as well.
         if let explicit = match(types), explicit != .accessories { return visibleCategory(explicit) }
-        // The editor's 小物标签 field stores 包 in Clothing.accessories, not Clothing.types.
-        let accessoryTokens = accessories.lowercased().components(separatedBy: CharacterSet(charactersIn: ",，、;/；| \n\t"))
-        if !Set(["包", "包包", "手提包", "手袋", "肩包", "背包", "挎包", "痛包", "bag", "handbag"]).isDisjoint(with: accessoryTokens) {
+        // 两个选择区沿用同一套关键词，小物未选时才读取标签分类。
+        let accessoryTokens = typeTokens(accessories).filter { !$0.isEmpty }
+        let keywords = accessoryTokens.isEmpty ? tagNames.joined(separator: ",") : accessories
+        let keywordTokens = accessoryTokens.isEmpty ? typeTokens(keywords) : accessoryTokens
+        if !Set(["包", "包包", "手提包", "手袋", "肩包", "背包", "挎包", "痛包", "bag", "handbag"]).isDisjoint(with: keywordTokens) {
             return .bags
         }
-        if let tagged = match(accessories), tagged != .accessories { return visibleCategory(tagged) }
-        if !Set(["kc", "bnt"]).isDisjoint(with: tokens + accessoryTokens) { return .accessories }
-        return visibleCategory(match(name) ?? match(types) ?? match(accessories) ?? fallback)
+        if let tagged = match(keywords) { return visibleCategory(tagged) }
+        if !Set(["kc", "bnt"]).isDisjoint(with: tokens + keywordTokens) { return .accessories }
+        return visibleCategory(match(name) ?? match(types) ?? fallback)
     }
 
     static func hasMainGarmentType(_ types: String) -> Bool {
@@ -86,12 +89,12 @@ nonisolated enum WardrobeStorageCategory: String, CaseIterable, Identifiable, Ha
         defaultCategories.contains(category) ? category : .wardrobe
     }
 
-    static func destination(clothingID: UUID, name: String, types: String, accessories: String,
+    static func destination(clothingID: UUID, name: String, types: String, accessories: String, tagNames: [String] = [],
                             customCabinets: [WardrobeStorageCustomCabinet] = []) -> WardrobeStorageDestination {
         if !hasMainGarmentType(types), let custom = customCabinets.first(where: { $0.clothingIDs.contains(clothingID) }) {
             return WardrobeStorageDestination(custom: custom)
         }
-        return WardrobeStorageDestination(classify(name: name, types: types, accessories: accessories))
+        return WardrobeStorageDestination(classify(name: name, types: types, accessories: accessories, tagNames: tagNames))
     }
 
     private static func match(_ text: String) -> Self? {
@@ -168,9 +171,11 @@ enum WardrobeStorageInventory {
         var result: [WardrobeStorageEntry] = []
 
         for clothing in clothings where !clothing.isDeleted && clothing.deletedAt == nil {
-            let category = WardrobeStorageCategory.classify(name: clothing.name, types: clothing.types, accessories: clothing.accessories)
+            let tagNames = clothing.tags?.map(\.name) ?? []
+            let category = WardrobeStorageCategory.classify(name: clothing.name, types: clothing.types,
+                                                          accessories: clothing.accessories, tagNames: tagNames)
             let destination = WardrobeStorageCategory.destination(clothingID: clothing.id, name: clothing.name,
-                types: clothing.types, accessories: clothing.accessories, customCabinets: customCabinets)
+                types: clothing.types, accessories: clothing.accessories, tagNames: tagNames, customCabinets: customCabinets)
             let linked = (byClothing[clothing.id] ?? []).sorted { $0.timestamp > $1.timestamp }
             let cutout = clothing.replacedCutoutID.flatMap { byID[$0] }
                 ?? linked.first { $0.clothingName == clothing.name }
@@ -178,7 +183,7 @@ enum WardrobeStorageInventory {
                 ?? linked.first { WardrobeStorageCategory.classify(name: $0.clothingName ?? "", types: $0.category, fallback: category) == category }
             result.append(WardrobeStorageEntry(
                 id: "clothing/\(clothing.id)", title: clothing.name, category: destination.category,
-                searchTerms: [clothing.name, clothing.types, clothing.accessories, clothing.colors, clothing.brand?.name ?? ""].joined(separator: " "),
+                searchTerms: ([clothing.name, clothing.types, clothing.accessories, clothing.colors, clothing.brand?.name ?? ""] + tagNames).joined(separator: " "),
                 originalImagePath: clothing.imagePaths.first, cutoutImagePath: cutout?.imagePath,
                 price: clothing.price,
                 quantity: clothing.reservationKind == .owned ? max(clothing.stock, 1) : 0, clothing: clothing,

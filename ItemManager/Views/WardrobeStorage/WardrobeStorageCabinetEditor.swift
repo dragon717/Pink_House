@@ -239,3 +239,21 @@ struct WardrobeStorageContentsEditor: View {
         .tint(palette.accent.color)
     }
 }
+
+struct WardrobeStorageDeleteAlert: ViewModifier {
+    @Binding var cabinet: WardrobeStorageCustomCabinet?
+
+    func body(content: Content) -> some View {
+        content.alert(item: $cabinet) { target in
+            Alert(
+                title: Text("删除「%@」？".appLocalized(target.name)),
+                message: Text("柜内物品会保留，并按分类回到默认柜。".appLocalized),
+                primaryButton: .destructive(Text("删除柜子".appLocalized)) {
+                    do { try WardrobeStorageSettings.shared.deleteCabinet(id: target.id) }
+                    catch { ToastManager.shared.showError(error.localizedDescription.appLocalized) }
+                },
+                secondaryButton: .cancel(Text("取消".appLocalized))
+            )
+        }
+    }
+}

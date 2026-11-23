@@ -352,7 +352,7 @@ class SharedContainer {
                     totalCount += count
                     ownedStyleCount += 1
                     let category = WardrobeStorageCategory.classify(name: clothing.name, types: clothing.types,
-                                                                   accessories: clothing.accessories)
+                                                                   accessories: clothing.accessories, tagNames: clothing.tags?.map(\.name) ?? [])
                     if category == .wardrobe && WardrobeStorageCategory.isSkirt(name: clothing.name, types: clothing.types) {
                         garmentCount += count
                     }

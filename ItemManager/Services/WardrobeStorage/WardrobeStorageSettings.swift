@@ -103,7 +103,8 @@ final class WardrobeStorageSettings {
         }
         var updated = cabinets
         let index: Int
-        if let id, let existing = updated.firstIndex(where: { $0.id == id }) {
+        if let id {
+            guard let existing = updated.firstIndex(where: { $0.id == id }) else { throw ValidationError.missingCabinet }
             index = existing
             updated[index].name = name; updated[index].icon = icon
         } else {
@@ -133,6 +134,15 @@ final class WardrobeStorageSettings {
         return WardrobeStorageDestination(custom: updated[index])
     }
 
+    func deleteCabinet(id: UUID) throws {
+        guard let cabinet = cabinets.first(where: { $0.id == id }) else { return }
+        let remaining = cabinets.filter { $0.id != id }
+        try persist(remaining)
+        if let file = cabinet.iconImageFile, !remaining.contains(where: { $0.iconImageFile == file }) {
+            iconStore.remove(named: file)
+        }
+    }
+
     func setContents(_ clothingIDs: Set<UUID>, for id: UUID) throws {
         guard cabinets.contains(where: { $0.id == id }) else { return }
         var updated = cabinets
@@ -155,9 +165,10 @@ final class WardrobeStorageSettings {
     }
 
     nonisolated enum ValidationError: LocalizedError {
-        case invalidName, duplicateName
+        case invalidName, duplicateName, missingCabinet
         var errorDescription: String? {
             switch self {
+            case .missingCabinet: return "这个柜子已被删除。"
             case .invalidName: return "柜子名称请输入 1–12 个字。"
             case .duplicateName: return "已经有同名的柜子了，换个名字吧。"
             }

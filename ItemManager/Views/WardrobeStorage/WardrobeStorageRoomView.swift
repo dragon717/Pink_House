@@ -22,6 +22,7 @@ struct WardrobeStorageRoomView: View {
     @State private var showingAdd = false
     @State private var showingCabinetEditor = false
     @State private var showingContents = false
+    @State private var cabinetToDelete: WardrobeStorageCustomCabinet?
     @State private var editingCabinet = false
     @State private var createAfterContents = false
     @State private var detailClothing: Clothing?
@@ -122,11 +123,14 @@ struct WardrobeStorageRoomView: View {
         .toolbarBackground(.visible, for: .navigationBar)
         .toolbarColorScheme(palette.label.luminance < 0.18 ? .dark : .light, for: .navigationBar)
         .toolbar {
-            if customCabinet != nil {
+            if let customCabinet {
                 ToolbarItem(placement: .topBarTrailing) {
                     Menu {
                         Button("编辑柜子".appLocalized, systemImage: "pencil") { editingCabinet = true; showingCabinetEditor = true }
                         Button("管理收纳物品".appLocalized, systemImage: "checklist") { showingContents = true }
+                        Button("删除柜子".appLocalized, systemImage: "trash", role: .destructive) {
+                            cabinetToDelete = customCabinet
+                        }
                     } label: { Image(systemName: "ellipsis.circle") }
                     .accessibilityLabel("管理柜子".appLocalized)
                 }
@@ -195,6 +199,10 @@ struct WardrobeStorageRoomView: View {
             }
         }
         .floatingPetHidden(.presentationActive, isActive: true)
+        .modifier(WardrobeStorageDeleteAlert(cabinet: $cabinetToDelete))
+        .onChange(of: customCabinet?.id) { _, currentID in
+            if selectedDestination.customID != nil && currentID == nil { dismiss() }
+        }
         .onChange(of: destination.id) { _, _ in
             searchText = ""
         }

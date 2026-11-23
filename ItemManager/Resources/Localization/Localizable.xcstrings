@@ -36899,7 +36899,27 @@
 
     },
     "删除「%@」？" : {
-
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Delete “%@”?"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "删除「%@」？"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "刪除「%@」？"
+          }
+        }
+      }
     },
     "删除于 %@" : {
       "extractionState" : "stale",
@@ -36962,6 +36982,29 @@
     },
     "删除分类" : {
 
+    },
+    "删除柜子" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Delete cabinet"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "删除柜子"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "刪除櫃子"
+          }
+        }
+      }
     },
     "删除分类 %@" : {
 
@@ -93777,6 +93820,29 @@
         }
       }
     },
+    "柜内物品会保留，并按分类回到默认柜。" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your items will return to their default cabinets by category."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "柜内物品会保留，并按分类回到默认柜。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "櫃內物品會保留，並按分類回到預設櫃。"
+          }
+        }
+      }
+    },
     "柜子" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -133015,6 +133081,29 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "還要摸摸"
+          }
+        }
+      }
+    },
+    "这个柜子已被删除。" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This cabinet has been deleted."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "这个柜子已被删除。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "這個櫃子已被刪除。"
           }
         }
       }

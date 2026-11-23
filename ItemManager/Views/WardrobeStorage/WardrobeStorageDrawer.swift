@@ -14,6 +14,7 @@ struct WardrobeStorageDrawer: View {
     @State private var storageSettings = WardrobeStorageSettings.shared
     @State private var showingCabinetEditor = false
     @State private var editingCabinet: WardrobeStorageCustomCabinet?
+    @State private var cabinetToDelete: WardrobeStorageCustomCabinet?
     @State private var pendingDestination: WardrobeStorageDestination?
     let onClose: () -> Void
     let onSelect: (WardrobeStorageDestination) -> Void
@@ -93,6 +94,9 @@ struct WardrobeStorageDrawer: View {
                                         Button("编辑柜子".appLocalized, systemImage: "pencil") {
                                             editingCabinet = cabinet; showingCabinetEditor = true
                                         }
+                                        Button("删除柜子".appLocalized, systemImage: "trash", role: .destructive) {
+                                            cabinetToDelete = cabinet
+                                        }
                                     }
                                 }
                             }
@@ -147,6 +151,7 @@ struct WardrobeStorageDrawer: View {
         .accessibilityAddTraits(.isModal)
         .accessibilityAction(.escape, onClose)
         .accessibilityIdentifier("storage.drawer")
+        .modifier(WardrobeStorageDeleteAlert(cabinet: $cabinetToDelete))
         .sheet(isPresented: $showingCabinetEditor, onDismiss: {
             if let destination = pendingDestination { pendingDestination = nil; onSelect(destination) }
         }) {
