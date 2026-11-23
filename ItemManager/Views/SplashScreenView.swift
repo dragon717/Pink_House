@@ -33,12 +33,12 @@ struct SplashArtworkLayout {
         let wardrobe = SplashArtworkRegion.wardrobe.sourceRect.size
         let enter = SplashArtworkRegion.enter.sourceRect.size
         let gap: CGFloat = 44
-        let width = max(0, availableSize.width - 32)
-        let height = max(0, availableSize.height - 32)
-        let verticalScale = min(width / SplashArtworkRegion.sourceSize.width,
-                                height / SplashArtworkRegion.sourceSize.height)
-        let horizontalScale = min(width / (title.width + wardrobe.width + gap),
-                                  height / max(wardrobe.height, title.height + enter.height + gap))
+        // 竖排与 LaunchScreen.storyboard 一致，整张图等比放入安全区。
+        let verticalScale = min(availableSize.width / SplashArtworkRegion.sourceSize.width,
+                                availableSize.height / SplashArtworkRegion.sourceSize.height)
+        let horizontalInset: CGFloat = 16
+        let horizontalScale = min((availableSize.width - 2 * horizontalInset) / (title.width + wardrobe.width + gap),
+                                  (availableSize.height - 2 * horizontalInset) / max(wardrobe.height, title.height + enter.height + gap))
         // 折叠展开、分屏与旋转都由当前可用空间决定，选能把完整元素放得更大的布局。
         isHorizontal = horizontalScale > verticalScale
         scale = max(0, max(horizontalScale, verticalScale))
@@ -106,10 +106,9 @@ private struct SplashArtworkContent: View {
                         SplashArtworkElement(region: .wardrobe, scale: layout.scale)
                     }
                 } else {
-                    Image("SplashScreen")
+                    Image("LaunchSplash")
                         .resizable()
                         .scaledToFit()
-                        .padding(16)
                         .accessibilityHidden(true)
                 }
             }

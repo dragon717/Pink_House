@@ -14,6 +14,42 @@ final class SplashArtworkLayoutTests: XCTestCase {
     }
 
     @MainActor
+    func testPortraitArtworkMatchesLaunchStoryboard() throws {
+        // 让两个页面拿到同一块安全区，对比标题、柜子和 Enter 所在的图像区域。
+        let size = CGSize(width: 393, height: 759)
+        let controller = try XCTUnwrap(UIStoryboard(name: "LaunchScreen", bundle: .main).instantiateInitialViewController())
+        controller.view.frame = CGRect(origin: .zero, size: size)
+        controller.view.layoutIfNeeded()
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        let launch = UIGraphicsImageRenderer(size: size, format: format).image {
+            controller.view.layer.render(in: $0.cgContext)
+        }
+        let enter = ImageRenderer(content: SplashScreenView().frame(width: size.width, height: size.height))
+        enter.scale = 1
+        let launchPixels = try artworkSamples(in: launch)
+        let enterPixels = try artworkSamples(in: XCTUnwrap(enter.uiImage))
+        let error = zip(launchPixels, enterPixels).reduce(0) { $0 + abs(Int($1.0) - Int($1.1)) }
+        XCTAssertLessThan(Double(error) / Double(launchPixels.count), 4,
+                          "系统启动画面切到 Enter 页时，原图应保持大小和位置")
+    }
+
+    private func artworkSamples(in image: UIImage) throws -> [UInt8] {
+        let source = try XCTUnwrap(image.cgImage)
+        let artwork = try XCTUnwrap(source.cropping(to: CGRect(x: 40, y: 100, width: 313, height: 580)))
+        let width = 96, height = 140
+        var pixels = [UInt8](repeating: 0, count: width * height)
+        try pixels.withUnsafeMutableBytes { buffer in
+            let context = try XCTUnwrap(CGContext(data: buffer.baseAddress, width: width, height: height,
+                                                  bitsPerComponent: 8, bytesPerRow: width,
+                                                  space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.none.rawValue))
+            context.interpolationQuality = .high
+            context.draw(artwork, in: CGRect(x: 0, y: 0, width: width, height: height))
+        }
+        return pixels
+    }
+
+    @MainActor
     func testRenderPreservedArtworkAcrossWindowShapes() throws {
         for (name, size) in [("phone-folded", CGSize(width: 402, height: 820)),
                              ("pad-portrait", CGSize(width: 1024, height: 1300)),
@@ -44,8 +80,12 @@ final class SplashArtworkLayoutTests: XCTestCase {
             let height = layout.isHorizontal ? max(wardrobe.height, title.height + enter.height + 44) * layout.scale
                 : SplashArtworkRegion.sourceSize.height * layout.scale
             XCTAssertGreaterThan(layout.scale, 0)
-            XCTAssertLessThanOrEqual(width, size.width - 32 + 0.01)
-            XCTAssertLessThanOrEqual(height, size.height - 32 + 0.01)
+            let reservedMargin: CGFloat = layout.isHorizontal ? 32 : 0
+            XCTAssertLessThanOrEqual(width, size.width - reservedMargin + 0.01)
+            XCTAssertLessThanOrEqual(height, size.height - reservedMargin + 0.01)
+            if !layout.isHorizontal {
+                XCTAssertEqual(min(size.width - width, size.height - height), 0, accuracy: 0.01)
+            }
         }
         XCTAssertFalse(SplashArtworkLayout(availableSize: sizes[0]).isHorizontal)
         XCTAssertFalse(SplashArtworkLayout(availableSize: sizes[2]).isHorizontal)

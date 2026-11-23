@@ -83,6 +83,7 @@ enum WardrobePerfSeedService {
                 accessoriesPrice: 0,
                 purchaseDate: Calendar.current.date(byAdding: .day, value: -index, to: Date()) ?? Date(),
                 isDepositPlan: index % 6 == 0,
+                finalPaymentDate: index % 6 == 0 ? Date() : nil,
                 note: "Wardrobe perf seed item \(index + 1)",
                 stock: (index % 3) + 1,
                 status: .onShelf

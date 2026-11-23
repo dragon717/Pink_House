@@ -454,7 +454,6 @@ struct HomeView: View {
     @State private var showingDepositNotificationSheet = false
     @State private var selectedClothing: Clothing?
     @State private var collectionWidth: CGFloat = 0
-    @State private var preferredCompactColumn: NavigationSplitViewColumn = .sidebar
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @State private var hasLoadedDepositPlan = false
     @AppStorage("UserPreference_DepositDisplayMode") private var depositDisplayMode: DepositDisplayMode = .detail
@@ -572,39 +571,37 @@ struct HomeView: View {
     }
     
     var body: some View {
-        NavigationSplitView(preferredCompactColumn: $preferredCompactColumn) {
-            collectionNavigation
-                .navigationSplitViewColumnWidth(min: 300, ideal: 400, max: 520)
-        } detail: {
-            NavigationStack {
-                if let clothing = selectedClothing, !clothing.isDeleted, clothing.deletedAt == nil {
-                    ClothingDetailView(clothing: clothing)
-                        .id(clothing.id)
-                } else {
-                    ContentUnavailableView("请选择一件裙装".appLocalized, systemImage: "tshirt")
+        Group {
+            if horizontalSizeClass == .regular {
+                NavigationSplitView {
+                    collectionNavigation(detailSelection: .constant(nil))
+                        .navigationSplitViewColumnWidth(min: 300, ideal: 400, max: 520)
+                } detail: {
+                    NavigationStack {
+                        if let clothing = selectedClothing, !clothing.isDeleted, clothing.deletedAt == nil {
+                            ClothingDetailView(clothing: clothing)
+                        } else {
+                            ContentUnavailableView("请选择一件裙装".appLocalized, systemImage: "tshirt")
+                        }
+                    }
+                    .id(selectedClothing?.id)
                 }
-            }
-        }
-        .navigationSplitViewStyle(.balanced)
-        .onChange(of: preferredCompactColumn) { _, column in
-            if column == .sidebar && horizontalSizeClass == .compact {
-                selectedClothing = nil
+                .navigationSplitViewStyle(.balanced)
+            } else {
+                // 单栏下由同一个系统栈处理点击与侧滑返回，并同步清除选择。
+                collectionNavigation(detailSelection: $selectedClothing)
             }
         }
         .onChange(of: selectedClothing?.deletedAt) { _, date in
-            if date != nil {
-                selectedClothing = nil
-                preferredCompactColumn = .sidebar
-            }
+            if date != nil { selectedClothing = nil }
         }
     }
 
     private func showClothing(_ clothing: Clothing) {
         selectedClothing = clothing
-        preferredCompactColumn = .detail
     }
 
-    private var collectionNavigation: some View {
+    private func collectionNavigation(detailSelection: Binding<Clothing?>) -> some View {
         NavigationStack {
             ZStack(alignment: .top) {
                 // Background
@@ -685,13 +682,15 @@ struct HomeView: View {
                 // 切换标签页时关闭搜索栏
                 isSearchActive = false
                 selectedClothing = nil
-                preferredCompactColumn = .sidebar
                 if selectedTab == .depositPlan {
                     hasLoadedDepositPlan = true
                 }
             }
             .sheet(isPresented: $showingBatchImportSheet) {
                 BatchImportView()
+            }
+            .navigationDestination(item: detailSelection) { clothing in
+                ClothingDetailView(clothing: clothing)
             }
             .navigationDestination(item: $storageCategory) { category in
                 WardrobeStorageRoomView(destination: category, filterConfig: storageFilterConfig, filterDescription: getFilterDescription())
@@ -760,8 +759,6 @@ struct HomeView: View {
                 menuFacetRevision += 1
             }
             .onAppear {
-                // 确保初始状态下搜索栏不显示
-                isSearchActive = false
                 hasLoadedDepositPlan = hasLoadedDepositPlan || selectedTab == .depositPlan
                 draftManager.refreshDraftPresence()
             }

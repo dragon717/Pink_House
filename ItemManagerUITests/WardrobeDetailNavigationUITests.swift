@@ -1,0 +1,99 @@
+import XCTest
+
+@MainActor
+final class WardrobeDetailNavigationUITests: XCTestCase {
+    func testReturnToWardrobeAndReopenSameDress() throws {
+        let app = try launchWardrobe()
+        let cards = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "wardrobe.item."))
+        checkReturn(app, to: app.buttons[cards.firstMatch.identifier])
+    }
+
+    func testReturnToCabinetAndReopenSameItem() throws {
+        let app = try launchWardrobe()
+        app.buttons["storage.open.handle"].tap()
+        app.buttons["storage.category.accessories"].tap()
+        checkReturn(app, to: app.buttons["性能压测裙装 #4"])
+        XCTAssertTrue(app.navigationBars["我的收纳柜"].exists)
+    }
+
+    func testReturnToDepositPlanAndReopenSameDress() throws {
+        let app = try launchWardrobe()
+        app.tabBars.buttons["心愿尾款"].tap()
+        let row = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "性能压测裙装 #1")).firstMatch
+        if !row.isHittable { app.swipeUp() }
+        checkReturn(app, to: row)
+    }
+
+    func testSwitchDressWithListVisibleInWideWindow() throws {
+        let device = XCUIDevice.shared
+        let original = device.orientation
+        device.orientation = .landscapeLeft
+        defer { device.orientation = original }
+        let app = try launchWardrobe(wide: true)
+        let cards = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "wardrobe.item."))
+        for title in ["性能压测裙装 #2", "性能压测裙装 #3"] {
+            let card = cards.matching(NSPredicate(format: "label CONTAINS %@", title)).firstMatch
+            XCTAssertTrue(card.waitForExistence(timeout: 5))
+            card.tap()
+            XCTAssertTrue(app.navigationBars["衣橱详情"].waitForExistence(timeout: 5))
+            XCTAssertTrue(card.isHittable)
+            let visibleName = app.staticTexts.matching(NSPredicate(format: "label == %@", title))
+            let inDetail = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+                visibleName.allElementsBoundByIndex.contains { $0.frame.minX > card.frame.maxX }
+            }, object: nil)
+            XCTAssertEqual(XCTWaiter.wait(for: [inDetail], timeout: 10), .completed, app.debugDescription)
+        }
+    }
+
+    private func launchWardrobe(wide: Bool = false) throws -> XCUIApplication {
+        #if !targetEnvironment(simulator)
+        throw XCTSkip("此用例使用模拟器内存衣橱")
+        #endif
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["-AppleLanguages", "(zh-Hans)", "-app.selected_language", "zh-Hans",
+                               "-newbieGuide.hasSeenWelcome", "YES", "-useCloudSync", "NO",
+                               "--in-memory-wardrobe-perf", "--seed-wardrobe-perf", "--count", "4",
+                               "--seed-image-size", "200", "-UserPreference_ViewLayout", "双列"]
+        app.launch()
+        let regular = app.windows.firstMatch.horizontalSizeClass == .regular
+        try XCTSkipUnless(regular == wide, "用例需要对应的窗口宽度")
+        let card = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "wardrobe.item.")).firstMatch
+        let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        let deadline = Date().addingTimeInterval(60)
+        repeat {
+            for label in ["不允许", "Don’t Allow", "Don't Allow"] {
+                let deny = springboard.alerts.buttons[label].firstMatch
+                if deny.exists && deny.isHittable { deny.tap() }
+            }
+            for label in ["少女心愿，进入应用", "完成"] {
+                let button = app.buttons[label].firstMatch
+                if button.exists && button.isHittable { button.tap() }
+            }
+            if card.exists && card.isHittable { break }
+            RunLoop.current.run(until: Date().addingTimeInterval(0.25))
+        } while Date() < deadline
+        XCTAssertTrue(card.isHittable)
+        return app
+    }
+
+    private func checkReturn(_ app: XCUIApplication, to sameCard: XCUIElement) {
+        XCTAssertTrue(sameCard.waitForExistence(timeout: 8), app.debugDescription)
+        let bar = app.navigationBars["衣橱详情"]
+        sameCard.tap()
+        XCTAssertTrue(bar.waitForExistence(timeout: 6))
+        let back = bar.buttons.matching(NSPredicate(format: "identifier == 'BackButton' OR label IN %@",
+                                                    ["返回", "Back", "衣橱", "少女衣橱", "心愿尾款", "我的收纳柜"])).firstMatch
+        XCTAssertTrue(back.isHittable, bar.debugDescription)
+        back.tap()
+        XCTAssertTrue(sameCard.waitForExistence(timeout: 5))
+        XCTAssertTrue(sameCard.isHittable)
+        sameCard.tap()
+        XCTAssertTrue(bar.waitForExistence(timeout: 6))
+        let edge = app.coordinate(withNormalizedOffset: CGVector(dx: 0.008, dy: 0.72))
+        edge.press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.88, dy: 0.72)))
+        XCTAssertTrue(sameCard.waitForExistence(timeout: 5))
+        XCTAssertTrue(sameCard.isHittable)
+        XCTAssertFalse(bar.exists)
+    }
+}
