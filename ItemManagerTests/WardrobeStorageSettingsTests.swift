@@ -108,6 +108,57 @@ final class WardrobeStorageSettingsTests: XCTestCase {
         XCTAssertEqual(entries.first?.price, 88)
     }
 
+    func testTagCabinetAutomaticallyTracksExistingAndChangedTags() async throws {
+        let hats = Tag(name: "帽子")
+        let sameName = Tag(name: "帽子")
+        let set = Clothing(name: "带帽子的套装", types: "JSK")
+        set.tags = [hats]
+        let existing = Clothing(name: "礼帽", types: "小物")
+        existing.tags = [hats]
+        let later = Clothing(name: "贝雷帽", types: "小物")
+        let unrelated = Clothing(name: "另一个标签的帽子", types: "小物")
+        unrelated.tags = [sameName]
+        let items = [set, existing, later, unrelated]
+        XCTAssertEqual(home(items, []).ids, [set.id])
+
+        let cabinet = try settings.saveCabinet(name: "帽子柜", icon: .hat, tagID: hats.id)
+        let restored = WardrobeStorageSettings(defaults: defaults)
+        XCTAssertEqual(restored.cabinets.first?.tagID, hats.id)
+        XCTAssertTrue(home(items, restored.cabinets).ids.isEmpty)
+        func members() -> [UUID] {
+            WardrobeStorageInventory.entries(clothings: items, customCabinets: restored.cabinets)
+                .filter { $0.storageID == cabinet.id }.compactMap { $0.clothing?.id }
+        }
+        XCTAssertEqual(members(), [set.id, existing.id])
+
+        hats.name = "礼帽"
+        later.tags = [hats]
+        set.tags = []
+        XCTAssertEqual(members(), [existing.id, later.id])
+        XCTAssertEqual(home(items, restored.cabinets).ids, [set.id])
+    }
+
+    func testTagCabinetsKeepOneDestinationAndRestoreEarlierAssignmentOnDeletion() async throws {
+        let hats = Tag(name: "帽子")
+        let travel = Tag(name: "旅行")
+        let hat = Clothing(name: "旅行帽", types: "小物")
+        hat.tags = [hats, travel]
+        let manual = try settings.saveCabinet(name: "小物收藏", icon: .accessories)
+        try settings.include(hat.id, in: XCTUnwrap(manual.customID))
+        let first = try settings.saveCabinet(name: "旅行柜", icon: .star, tagID: travel.id)
+        let second = try settings.saveCabinet(name: "帽子柜", icon: .hat, tagID: hats.id)
+        XCTAssertThrowsError(try settings.saveCabinet(name: "礼帽柜", icon: .hat, tagID: hats.id))
+
+        func destinations() -> [String] {
+            WardrobeStorageInventory.entries(clothings: [hat], customCabinets: settings.cabinets).map(\.storageID)
+        }
+        XCTAssertEqual(destinations(), [second.id])
+        try settings.deleteCabinet(id: XCTUnwrap(second.customID))
+        XCTAssertEqual(destinations(), [first.id])
+        try settings.deleteCabinet(id: XCTUnwrap(first.customID))
+        XCTAssertEqual(destinations(), [manual.id])
+    }
+
     private func home(_ items: [Clothing], _ cabinets: [WardrobeStorageCustomCabinet]) -> WardrobeFilterResult {
         WardrobeFilterEngine.evaluate(WardrobeFilterInput(snapshots: items.map(WardrobeClothingSnapshot.init(clothing:)),
             searchText: "", selectedTagIDs: [], selectedBrandIDs: [], selectedTypes: [], selectedColors: [],

@@ -3,7 +3,6 @@
     <device id="retina6_12" orientation="portrait" appearance="light"/>
     <dependencies>
         <plugIn identifier="com.apple.InterfaceBuilder.IBCocoaTouchPlugin" version="24000"/>
-        <capability name="Safe area layout guides" minToolsVersion="9.0"/>
         <capability name="documents saved in the Xcode 8 format" minToolsVersion="8.0"/>
     </dependencies>
     <scenes>
@@ -14,17 +13,18 @@
                         <rect key="frame" x="0.0" y="0.0" width="402" height="874"/>
                         <autoresizingMask key="autoresizingMask" widthSizable="YES" heightSizable="YES"/>
                         <subviews>
-                            <imageView clipsSubviews="YES" userInteractionEnabled="NO" contentMode="scaleAspectFit" image="LaunchSplash" translatesAutoresizingMaskIntoConstraints="NO" id="launch-image">
-                                <rect key="frame" x="0.0" y="62" width="402" height="778"/>
+                            <imageView clipsSubviews="YES" userInteractionEnabled="NO" contentMode="scaleAspectFill" image="LaunchSplash" translatesAutoresizingMaskIntoConstraints="NO" id="launch-image">
+                                <rect key="frame" x="0.0" y="0.0" width="402" height="874"/>
                             </imageView>
                         </subviews>
-                        <viewLayoutGuide key="safeArea" id="launch-safe-area"/>
                         <color key="backgroundColor" red="0.97" green="0.92" blue="0.90" alpha="1" colorSpace="custom" customColorSpace="sRGB"/>
                         <constraints>
-                            <constraint firstItem="launch-image" firstAttribute="leading" secondItem="launch-safe-area" secondAttribute="leading" id="launch-leading"/>
-                            <constraint firstItem="launch-image" firstAttribute="trailing" secondItem="launch-safe-area" secondAttribute="trailing" id="launch-trailing"/>
-                            <constraint firstItem="launch-image" firstAttribute="top" secondItem="launch-safe-area" secondAttribute="top" id="launch-top"/>
-                            <constraint firstItem="launch-image" firstAttribute="bottom" secondItem="launch-safe-area" secondAttribute="bottom" id="launch-bottom"/>
+                            <constraint firstItem="launch-image" firstAttribute="centerX" secondItem="launch-view" secondAttribute="centerX" id="launch-center-x"/>
+                            <constraint firstItem="launch-image" firstAttribute="centerY" secondItem="launch-view" secondAttribute="centerY" id="launch-center-y"/>
+                            <constraint firstItem="launch-image" firstAttribute="width" secondItem="launch-view" secondAttribute="width" priority="999" id="launch-width"/>
+                            <constraint firstItem="launch-image" firstAttribute="height" secondItem="launch-view" secondAttribute="height" priority="999" id="launch-height"/>
+                            <constraint firstItem="launch-image" firstAttribute="width" relation="lessThanOrEqual" secondItem="launch-view" secondAttribute="height" multiplier="0.57" id="launch-width-limit"/>
+                            <constraint firstItem="launch-image" firstAttribute="height" relation="lessThanOrEqual" secondItem="launch-view" secondAttribute="width" multiplier="2.2" id="launch-height-limit"/>
                         </constraints>
                     </view>
                 </viewController>

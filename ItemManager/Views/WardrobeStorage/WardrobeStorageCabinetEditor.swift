@@ -6,9 +6,11 @@ import UIKit
 struct WardrobeStorageCabinetEditor: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.wardrobeStoragePalette) private var palette
+    @Query(sort: \Tag.name) private var tags: [Tag]
     @State private var settings = WardrobeStorageSettings.shared
     @State private var name: String
     @State private var icon: WardrobeStorageIconKind
+    @State private var tagID: UUID?
     @State private var useCustomIcon: Bool
     @State private var customIconData: Data?
     @State private var selectedPhoto: PhotosPickerItem?
@@ -22,6 +24,7 @@ struct WardrobeStorageCabinetEditor: View {
         self.cabinet = cabinet; self.onSave = onSave
         _name = State(initialValue: cabinet?.name ?? "")
         _icon = State(initialValue: cabinet?.icon ?? .accessories)
+        _tagID = State(initialValue: cabinet?.tagID)
         _useCustomIcon = State(initialValue: cabinet?.iconImageFile != nil)
     }
 
@@ -36,6 +39,24 @@ struct WardrobeStorageCabinetEditor: View {
                 } header: {
                     Text("柜子名称".appLocalized).foregroundStyle(palette.secondary.color)
                         .padding(4).background(palette.label.color, in: RoundedRectangle(cornerRadius: 5))
+                }
+                .listRowBackground(palette.label.color)
+                Section {
+                    Picker("按标签收纳".appLocalized, selection: $tagID) {
+                        Text("手动".appLocalized).tag(UUID?.none)
+                        ForEach(tags) { tag in
+                            Text(tag.name).tag(Optional(tag.id))
+                        }
+                        if let tagID, !tags.contains(where: { $0.id == tagID }) {
+                            Text("标签已删除".appLocalized).tag(Optional(tagID))
+                        }
+                    }
+                    .pickerStyle(.navigationLink)
+                    .foregroundStyle(palette.primary.color)
+                    .accessibilityIdentifier("storage.custom.tag")
+                } footer: {
+                    Text("选择标签后，衣橱里带有该标签的物品会自动归入此柜。".appLocalized)
+                        .foregroundStyle(palette.secondary.color)
                 }
                 .listRowBackground(palette.label.color)
                 Section {
@@ -117,7 +138,8 @@ struct WardrobeStorageCabinetEditor: View {
                         do {
                             let update: WardrobeStorageIconUpdate = useCustomIcon
                                 ? customIconData.map(WardrobeStorageIconUpdate.replace) ?? .keep : .useBuiltIn
-                            let destination = try settings.saveCabinet(id: cabinet?.id, name: name, icon: icon, iconUpdate: update)
+                            let destination = try settings.saveCabinet(id: cabinet?.id, name: name, icon: icon,
+                                                                       iconUpdate: update, tagID: tagID)
                             onSave(destination)
                             dismiss()
                         } catch { self.error = error.localizedDescription.appLocalized }
@@ -180,7 +202,12 @@ struct WardrobeStorageContentsEditor: View {
     }
 
     var body: some View {
-        let eligible = clothings.filter { !$0.isDeleted && $0.deletedAt == nil && !WardrobeStorageCategory.hasMainGarmentType($0.types) }
+        let automaticTagIDs = Set(settings.cabinets.compactMap(\.tagID))
+        let eligible = clothings.filter { clothing in
+            !clothing.isDeleted && clothing.deletedAt == nil &&
+                !WardrobeStorageCategory.hasMainGarmentType(clothing.types) &&
+                !(clothing.tags ?? []).contains { automaticTagIDs.contains($0.id) }
+        }
         let displayed = eligible.filter { search.isEmpty || $0.name.localizedCaseInsensitiveContains(search) }
         NavigationStack {
             List {
@@ -247,7 +274,7 @@ struct WardrobeStorageDeleteAlert: ViewModifier {
         content.alert(item: $cabinet) { target in
             Alert(
                 title: Text("删除「%@」？".appLocalized(target.name)),
-                message: Text("柜内物品会保留，并按分类回到默认柜。".appLocalized),
+                message: Text("柜内物品会保留，并按现有收纳设置重新归位。".appLocalized),
                 primaryButton: .destructive(Text("删除柜子".appLocalized)) {
                     do { try WardrobeStorageSettings.shared.deleteCabinet(id: target.id) }
                     catch { ToastManager.shared.showError(error.localizedDescription.appLocalized) }

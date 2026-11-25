@@ -89,9 +89,18 @@ nonisolated enum WardrobeStorageCategory: String, CaseIterable, Identifiable, Ha
         defaultCategories.contains(category) ? category : .wardrobe
     }
 
-    static func destination(clothingID: UUID, name: String, types: String, accessories: String, tagNames: [String] = [],
+    static func destination(clothingID: UUID, name: String, types: String, accessories: String,
+                            tagNames: [String] = [], tagIDs: Set<UUID> = [],
                             customCabinets: [WardrobeStorageCustomCabinet] = []) -> WardrobeStorageDestination {
-        if !hasMainGarmentType(types), let custom = customCabinets.first(where: { $0.clothingIDs.contains(clothingID) }) {
+        // 显式绑定的标签会接管匹配记录；多个标签命中时，优先采用后建的柜子。
+        if !tagIDs.isEmpty, let custom = customCabinets.last(where: { cabinet in
+            cabinet.tagID.map { tagIDs.contains($0) } ?? false
+        }) {
+            return WardrobeStorageDestination(custom: custom)
+        }
+        if !hasMainGarmentType(types), let custom = customCabinets.first(where: {
+            $0.tagID == nil && $0.clothingIDs.contains(clothingID)
+        }) {
             return WardrobeStorageDestination(custom: custom)
         }
         return WardrobeStorageDestination(classify(name: name, types: types, accessories: accessories, tagNames: tagNames))
@@ -171,11 +180,13 @@ enum WardrobeStorageInventory {
         var result: [WardrobeStorageEntry] = []
 
         for clothing in clothings where !clothing.isDeleted && clothing.deletedAt == nil {
-            let tagNames = clothing.tags?.map(\.name) ?? []
+            let tags = clothing.tags ?? []
+            let tagNames = tags.map(\.name)
             let category = WardrobeStorageCategory.classify(name: clothing.name, types: clothing.types,
                                                           accessories: clothing.accessories, tagNames: tagNames)
             let destination = WardrobeStorageCategory.destination(clothingID: clothing.id, name: clothing.name,
-                types: clothing.types, accessories: clothing.accessories, tagNames: tagNames, customCabinets: customCabinets)
+                types: clothing.types, accessories: clothing.accessories, tagNames: tagNames,
+                tagIDs: Set(tags.map(\.id)), customCabinets: customCabinets)
             let linked = (byClothing[clothing.id] ?? []).sorted { $0.timestamp > $1.timestamp }
             let cutout = clothing.replacedCutoutID.flatMap { byID[$0] }
                 ?? linked.first { $0.clothingName == clothing.name }

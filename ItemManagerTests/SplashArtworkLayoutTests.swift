@@ -15,11 +15,14 @@ final class SplashArtworkLayoutTests: XCTestCase {
 
     @MainActor
     func testPortraitArtworkMatchesLaunchStoryboard() throws {
-        // 让两个页面拿到同一块安全区，对比标题、柜子和 Enter 所在的图像区域。
-        let size = CGSize(width: 393, height: 759)
+        // 用与反馈截图一致的全屏尺寸，检查启动画面贴边且切换到 Enter 页时构图一致。
+        let size = CGSize(width: 393, height: 852)
         let controller = try XCTUnwrap(UIStoryboard(name: "LaunchScreen", bundle: .main).instantiateInitialViewController())
         controller.view.frame = CGRect(origin: .zero, size: size)
         controller.view.layoutIfNeeded()
+        let launchImageView = try XCTUnwrap(controller.view.subviews.compactMap { $0 as? UIImageView }.first)
+        XCTAssertEqual(launchImageView.frame, controller.view.bounds)
+        XCTAssertEqual(launchImageView.contentMode, .scaleAspectFill)
         let format = UIGraphicsImageRendererFormat()
         format.scale = 1
         let launch = UIGraphicsImageRenderer(size: size, format: format).image {
@@ -36,7 +39,6 @@ final class SplashArtworkLayoutTests: XCTestCase {
 
     private func artworkSamples(in image: UIImage) throws -> [UInt8] {
         let source = try XCTUnwrap(image.cgImage)
-        let artwork = try XCTUnwrap(source.cropping(to: CGRect(x: 40, y: 100, width: 313, height: 580)))
         let width = 96, height = 140
         var pixels = [UInt8](repeating: 0, count: width * height)
         try pixels.withUnsafeMutableBytes { buffer in
@@ -44,7 +46,7 @@ final class SplashArtworkLayoutTests: XCTestCase {
                                                   bitsPerComponent: 8, bytesPerRow: width,
                                                   space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.none.rawValue))
             context.interpolationQuality = .high
-            context.draw(artwork, in: CGRect(x: 0, y: 0, width: width, height: height))
+            context.draw(source, in: CGRect(x: 0, y: 0, width: width, height: height))
         }
         return pixels
     }

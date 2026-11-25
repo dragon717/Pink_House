@@ -168,7 +168,8 @@ struct WardrobeFilterIndex: Sendable {
         self.snapshots = snapshots.filter {
             !$0.isDeleted && $0.deletedAt == nil &&
             WardrobeStorageCategory.destination(clothingID: $0.id, name: $0.name, types: $0.types,
-                accessories: $0.accessories, tagNames: $0.tagNames, customCabinets: cabinets).id == WardrobeStorageCategory.wardrobe.rawValue
+                accessories: $0.accessories, tagNames: $0.tagNames, tagIDs: $0.tagIDs,
+                customCabinets: cabinets).id == WardrobeStorageCategory.wardrobe.rawValue
         }
         var brands: [UUID: Set<Int>] = [:]
         var tags: [UUID: Set<Int>] = [:]
@@ -1780,14 +1781,20 @@ struct WardrobeContentView: View {
     
     private func addTagsToSelectedItems(_ tags: [Tag]) {
         let items = clothings.filter { selectedItemIDs.contains($0.id) }
+        let now = Date()
         for item in items {
             var itemTags = item.tags ?? []
+            let previousCount = itemTags.count
             for tag in tags {
                 if !itemTags.contains(where: { $0.id == tag.id }) {
                     itemTags.append(tag)
                 }
             }
+            guard itemTags.count != previousCount else { continue }
             item.tags = itemTags
+            // 衣橱首页用修改时间判断何时重新计算柜子归属。
+            item.updatedAt = now
+            item.lastModified = now
         }
         try? modelContext.save()
         

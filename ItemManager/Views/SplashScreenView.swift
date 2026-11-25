@@ -24,16 +24,25 @@ enum SplashArtworkRegion: CaseIterable {
 }
 
 struct SplashArtworkLayout {
+    // 与 LaunchScreen.storyboard 一致，限制原图可裁掉的留白，保护衣柜门和 Enter。
+    private static let maximumPortraitWidthRatio: CGFloat = 0.57
+    private static let maximumPortraitHeightRatio: CGFloat = 2.2
+
     let isHorizontal: Bool
     let scale: CGFloat
     let spacing: CGFloat
+
+    static func portraitImageSize(in viewport: CGSize) -> CGSize {
+        CGSize(width: min(viewport.width, viewport.height * maximumPortraitWidthRatio),
+               height: min(viewport.height, viewport.width * maximumPortraitHeightRatio))
+    }
 
     init(availableSize: CGSize) {
         let title = SplashArtworkRegion.title.sourceRect.size
         let wardrobe = SplashArtworkRegion.wardrobe.sourceRect.size
         let enter = SplashArtworkRegion.enter.sourceRect.size
         let gap: CGFloat = 44
-        // 竖排与 LaunchScreen.storyboard 一致，整张图等比放入安全区。
+        // 比较两种排法能放下的元素大小，竖屏实际绘制时再铺到安全区外。
         let verticalScale = min(availableSize.width / SplashArtworkRegion.sourceSize.width,
                                 availableSize.height / SplashArtworkRegion.sourceSize.height)
         let horizontalInset: CGFloat = 16
@@ -106,16 +115,30 @@ private struct SplashArtworkContent: View {
                         SplashArtworkElement(region: .wardrobe, scale: layout.scale)
                     }
                 } else {
-                    Image("LaunchSplash")
-                        .resizable()
-                        .scaledToFit()
-                        .accessibilityHidden(true)
+                    SplashPortraitArtwork()
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         .contentShape(Rectangle())
         .accessibilityElement(children: .ignore)
+    }
+}
+
+private struct SplashPortraitArtwork: View {
+    var body: some View {
+        GeometryReader { geometry in
+            let viewport = geometry.size
+            let imageSize = SplashArtworkLayout.portraitImageSize(in: viewport)
+            Image("LaunchSplash")
+                .resizable()
+                .scaledToFill()
+                .frame(width: imageSize.width, height: imageSize.height)
+                .clipped()
+                .frame(width: viewport.width, height: viewport.height)
+                .accessibilityHidden(true)
+        }
+        .ignoresSafeArea()
     }
 }
 

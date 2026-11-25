@@ -57,6 +57,7 @@ nonisolated struct WardrobeStorageCustomCabinet: Codable, Identifiable, Hashable
     var icon: WardrobeStorageIconKind
     var clothingIDs: Set<UUID> = []
     var iconImageFile: String? = nil
+    var tagID: UUID? = nil
 }
 
 nonisolated enum WardrobeStorageIconUpdate: Sendable {
@@ -94,12 +95,15 @@ final class WardrobeStorageSettings {
     }
 
     func saveCabinet(id: UUID? = nil, name: String, icon: WardrobeStorageIconKind,
-                     iconUpdate: WardrobeStorageIconUpdate = .keep) throws -> WardrobeStorageDestination {
+                     iconUpdate: WardrobeStorageIconUpdate = .keep, tagID: UUID? = nil) throws -> WardrobeStorageDestination {
         let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !name.isEmpty, name.count <= 12 else { throw ValidationError.invalidName }
         let names = WardrobeStorageCategory.defaultCategories.map(\.title) + cabinets.filter { $0.id != id }.map(\.name)
         guard !names.contains(where: { $0.compare(name, options: [.caseInsensitive, .widthInsensitive]) == .orderedSame }) else {
             throw ValidationError.duplicateName
+        }
+        if let tagID, cabinets.contains(where: { $0.id != id && $0.tagID == tagID }) {
+            throw ValidationError.duplicateTag
         }
         var updated = cabinets
         let index: Int
@@ -111,6 +115,7 @@ final class WardrobeStorageSettings {
             index = updated.count
             updated.append(WardrobeStorageCustomCabinet(name: name, icon: icon))
         }
+        updated[index].tagID = tagID
         let previousImage = updated[index].iconImageFile
         var createdImage: String?
         do {
@@ -144,7 +149,7 @@ final class WardrobeStorageSettings {
     }
 
     func setContents(_ clothingIDs: Set<UUID>, for id: UUID) throws {
-        guard cabinets.contains(where: { $0.id == id }) else { return }
+        guard cabinets.contains(where: { $0.id == id && $0.tagID == nil }) else { return }
         var updated = cabinets
         for index in updated.indices {
             if updated[index].id == id { updated[index].clothingIDs = clothingIDs }
@@ -165,12 +170,13 @@ final class WardrobeStorageSettings {
     }
 
     nonisolated enum ValidationError: LocalizedError {
-        case invalidName, duplicateName, missingCabinet
+        case invalidName, duplicateName, duplicateTag, missingCabinet
         var errorDescription: String? {
             switch self {
             case .missingCabinet: return "这个柜子已被删除。"
             case .invalidName: return "柜子名称请输入 1–12 个字。"
             case .duplicateName: return "已经有同名的柜子了，换个名字吧。"
+            case .duplicateTag: return "这个标签已关联到另一个柜子。"
             }
         }
     }

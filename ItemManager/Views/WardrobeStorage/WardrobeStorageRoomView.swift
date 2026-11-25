@@ -44,6 +44,7 @@ struct WardrobeStorageRoomView: View {
         customCabinet.map(WardrobeStorageDestination.init(custom:)) ?? selectedDestination
     }
     private var category: WardrobeStorageCategory { destination.category }
+    private var managesContentsManually: Bool { customCabinet != nil && customCabinet?.tagID == nil }
 
     private var visibleClothings: [Clothing] {
         let filtered = ClothingFilterService.filter(clothings, config: filterConfig)
@@ -127,7 +128,9 @@ struct WardrobeStorageRoomView: View {
                 ToolbarItem(placement: .topBarTrailing) {
                     Menu {
                         Button("编辑柜子".appLocalized, systemImage: "pencil") { editingCabinet = true; showingCabinetEditor = true }
-                        Button("管理收纳物品".appLocalized, systemImage: "checklist") { showingContents = true }
+                        if managesContentsManually {
+                            Button("管理收纳物品".appLocalized, systemImage: "checklist") { showingContents = true }
+                        }
                         Button("删除柜子".appLocalized, systemImage: "trash", role: .destructive) {
                             cabinetToDelete = customCabinet
                         }
@@ -178,8 +181,9 @@ struct WardrobeStorageRoomView: View {
         }
         .sheet(isPresented: $showingAdd) {
             NavigationStack {
-                ClothingEditView(clothing: nil, initialTypes: category.initialTypes, onSaved: { clothing in
-                    if let id = destination.customID, !WardrobeStorageCategory.hasMainGarmentType(clothing.types) {
+                ClothingEditView(clothing: nil, initialTypes: category.initialTypes, initialTagID: customCabinet?.tagID,
+                                 onSaved: { clothing in
+                    if managesContentsManually, let id = destination.customID, !WardrobeStorageCategory.hasMainGarmentType(clothing.types) {
                         do { try storageSettings.include(clothing.id, in: id) }
                         catch { ToastManager.shared.showError("物品已保存，收纳设置保存失败，请重新选择物品。".appLocalized) }
                     }
@@ -274,14 +278,15 @@ struct WardrobeStorageRoomView: View {
             .pickerStyle(.segmented)
             .frame(width: 105)
             .accessibilityIdentifier("storage.mode")
-            Button { if destination.customID != nil { showingContents = true } else { showingAdd = true } } label: {
+            Button(action: addContent) {
                 Image(systemName: "plus").font(.system(size: 17, weight: .semibold))
                     .frame(width: 44, height: 44)
                     .foregroundStyle(palette.accent.color)
                     .background(palette.selected.color, in: RoundedRectangle(cornerRadius: 14))
             }
             .buttonStyle(.plain)
-            .accessibilityLabel(destination.customID == nil ? "添加".appLocalized + destination.title.appLocalized : "收纳物品".appLocalized)
+            .accessibilityLabel(destination.customID == nil ? "添加".appLocalized + destination.title.appLocalized
+                                : (managesContentsManually ? "收纳物品" : "新建物品").appLocalized)
             .accessibilityIdentifier("storage.add")
         }
         .padding(8)
@@ -344,9 +349,13 @@ struct WardrobeStorageRoomView: View {
         } description: {
             Text("添加的收藏会自动收进对应的柜子。".appLocalized)
         } actions: {
-            Button("添加收藏".appLocalized) { if destination.customID != nil { showingContents = true } else { showingAdd = true } }
+            Button("添加收藏".appLocalized, action: addContent)
         }
         .background(palette.label.color, in: RoundedRectangle(cornerRadius: 20))
+    }
+
+    private func addContent() {
+        if managesContentsManually { showingContents = true } else { showingAdd = true }
     }
 
     private func select(_ entry: WardrobeStorageEntry) { detailClothing = entry.clothing }
