@@ -24,6 +24,29 @@ final class WardrobeDetailNavigationUITests: XCTestCase {
         checkReturn(app, to: row)
     }
 
+    func testTopLeftModeOpensFullPaymentReservationsAndReturnsFromDetail() throws {
+        let app = try launchWardrobe(fullPaymentFixture: true)
+        let modeMenu = app.buttons["wardrobe.mode"]
+        XCTAssertTrue(modeMenu.isHittable, app.debugDescription)
+        modeMenu.tap()
+        for title in ["少女衣橱", "心愿尾款", "全款预约"] {
+            XCTAssertTrue(app.buttons[title].firstMatch.waitForExistence(timeout: 5), app.debugDescription)
+        }
+        app.buttons["全款预约"].firstMatch.tap()
+
+        let reservations = app.scrollViews["wardrobe.fullPaymentReservations"]
+        XCTAssertTrue(reservations.waitForExistence(timeout: 8), app.debugDescription)
+        let reserved = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "性能压测裙装 #5")).firstMatch
+        let finalPayment = reservations.buttons.matching(NSPredicate(format: "label CONTAINS %@", "性能压测裙装 #1")).firstMatch
+        XCTAssertFalse(finalPayment.exists)
+        checkReturn(app, to: reserved)
+
+        modeMenu.tap()
+        app.buttons["心愿尾款"].firstMatch.tap()
+        XCTAssertFalse(reservations.isHittable)
+        XCTAssertFalse(reserved.isHittable)
+    }
+
     func testSwitchDressWithListVisibleInWideWindow() throws {
         let device = XCUIDevice.shared
         let original = device.orientation
@@ -45,7 +68,7 @@ final class WardrobeDetailNavigationUITests: XCTestCase {
         }
     }
 
-    private func launchWardrobe(wide: Bool = false) throws -> XCUIApplication {
+    private func launchWardrobe(wide: Bool = false, fullPaymentFixture: Bool = false) throws -> XCUIApplication {
         #if !targetEnvironment(simulator)
         throw XCTSkip("此用例使用模拟器内存衣橱")
         #endif
@@ -53,8 +76,9 @@ final class WardrobeDetailNavigationUITests: XCTestCase {
         let app = XCUIApplication()
         app.launchArguments = ["-AppleLanguages", "(zh-Hans)", "-app.selected_language", "zh-Hans",
                                "-newbieGuide.hasSeenWelcome", "YES", "-useCloudSync", "NO",
-                               "--in-memory-wardrobe-perf", "--seed-wardrobe-perf", "--count", "4",
+                               "--in-memory-wardrobe-perf", "--seed-wardrobe-perf", "--count", fullPaymentFixture ? "5" : "4",
                                "--seed-image-size", "200", "-UserPreference_ViewLayout", "双列"]
+        if fullPaymentFixture { app.launchArguments.append("--seed-full-payment-reservation") }
         app.launch()
         let regular = app.windows.firstMatch.horizontalSizeClass == .regular
         try XCTSkipUnless(regular == wide, "用例需要对应的窗口宽度")
@@ -83,7 +107,7 @@ final class WardrobeDetailNavigationUITests: XCTestCase {
         sameCard.tap()
         XCTAssertTrue(bar.waitForExistence(timeout: 6))
         let back = bar.buttons.matching(NSPredicate(format: "identifier == 'BackButton' OR label IN %@",
-                                                    ["返回", "Back", "衣橱", "少女衣橱", "心愿尾款", "我的收纳柜"])).firstMatch
+                                                    ["返回", "Back", "衣橱", "少女衣橱", "心愿尾款", "全款预约", "我的收纳柜"])).firstMatch
         XCTAssertTrue(back.isHittable, bar.debugDescription)
         back.tap()
         XCTAssertTrue(sameCard.waitForExistence(timeout: 5))

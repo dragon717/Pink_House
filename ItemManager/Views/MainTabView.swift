@@ -310,7 +310,9 @@ struct NativeTabNavigation: View {
         case .tab(let tabIndex):
             return selectedTab == tabIndex
         case .wardrobe(let homeTab):
-            return selectedTab == 0 && homeTabSelection == homeTab
+            // 全款预约是衣橱内的模式，底部仍选中衣橱。
+            let dockHomeTab: HomeTab = homeTabSelection == .fullPaymentReservation ? .wardrobe : homeTabSelection
+            return selectedTab == 0 && dockHomeTab == homeTab
         case .smallWorld(let destination):
             return selectedTab == 1 && smallWorldDestination == destination
         }

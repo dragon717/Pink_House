@@ -50,20 +50,20 @@ enum SortOption: String, CaseIterable, Identifiable, Hashable, Sendable {
     }
 }
 
-// Helper view for Calendar Day Icon compatibility
-private struct CalendarDayIcon: View {
-    let day: Int
-    
-    var body: some View {
-        if #available(iOS 26.0, *) {
-            Image(systemName: "\(day).calendar")
-        } else {
-            Image(systemName: "calendar")
-                .overlay {
-                    Text("\(day)")
-                        .font(.system(size: 10, weight: .bold))
-                        .offset(y: 1)
-                }
+private extension HomeTab {
+    var title: String {
+        switch self {
+        case .wardrobe: return "少女衣橱".appLocalized
+        case .depositPlan: return "心愿尾款".appLocalized
+        case .fullPaymentReservation: return "全款预约".appLocalized
+        }
+    }
+
+    var icon: String {
+        switch self {
+        case .wardrobe: return "tshirt"
+        case .depositPlan: return "calendar"
+        case .fullPaymentReservation: return "creditcard"
         }
     }
 }
@@ -72,24 +72,8 @@ private enum WardrobeTopBarMetrics {
     static let shellHorizontalPadding: CGFloat = 8
     static let shellVerticalPadding: CGFloat = 4
     static let segmentVisualHeight: CGFloat = 32
-    static let segmentInterItemSpacing: CGFloat = 8
-    static let segmentStackSpacing: CGFloat = 1
-    static let segmentIconSize: CGFloat = 13
-    static let segmentCalendarIconSize: CGFloat = 15
-    static let segmentCalendarFrame: CGFloat = 20
-    static let segmentTextSize: CGFloat = 9
-
-    // 主题态经典导航左侧双标签专用尺寸：背景宽度稳定，避免右侧菜单组或系统 Menu 打开时挤占。
-    static let classicSegmentShellWidth: CGFloat = 116
     static let classicSegmentShellHorizontalPadding: CGFloat = 6
     static let classicSegmentShellVerticalPadding: CGFloat = 3
-    static let classicSegmentInterItemSpacing: CGFloat = 4
-    static let classicSegmentItemHorizontalPadding: CGFloat = 5
-    static let classicSegmentItemVerticalPadding: CGFloat = 3
-
-    static var classicSegmentContentWidth: CGFloat {
-        classicSegmentShellWidth - classicSegmentShellHorizontalPadding * 2
-    }
 }
 
 private struct WardrobeMenuFacetClothingRow: Equatable, Sendable {
@@ -451,6 +435,7 @@ struct HomeView: View {
     @State private var wardrobeSearchText = ""
     @State private var depositStatusFilter: DepositStatusFilter = .all
     @State private var depositSearchText = ""
+    @State private var reservationSearchText = ""
     @State private var showingDepositNotificationSheet = false
     @State private var selectedClothing: Clothing?
     @State private var collectionWidth: CGFloat = 0
@@ -668,6 +653,18 @@ struct HomeView: View {
                         .accessibilityHidden(selectedTab != .depositPlan)
                         .zIndex(selectedTab == .depositPlan ? 1 : 0)
                     }
+
+                    if selectedTab == .fullPaymentReservation {
+                        FullPaymentReservationsView(
+                            clothings: depositPlanClothings,
+                            searchText: reservationSearchText,
+                            filterConfig: clothingFilterConfig(status: .fullPaymentReservation),
+                            sortOption: sortOption,
+                            preferredBrandID: preferredBrandID,
+                            displayMode: depositDisplayMode,
+                            onSelectClothing: showClothing
+                        )
+                    }
                 }
                 .transaction { transaction in
                     transaction.animation = nil
@@ -706,17 +703,7 @@ struct HomeView: View {
                     }
                 } else if #available(iOS 27.1, *) {
                     ToolbarItem(placement: .topBarLeading) {
-                        Menu {
-                            Button("少女衣橱".appLocalized, systemImage: "tshirt") {
-                                setHomeTabWithoutContentAnimation(.wardrobe)
-                            }
-                            Button("心愿尾款".appLocalized, systemImage: "calendar") {
-                                setHomeTabWithoutContentAnimation(.depositPlan)
-                            }
-                        } label: {
-                            Label(selectedTab == .wardrobe ? "少女衣橱".appLocalized : "心愿尾款".appLocalized,
-                                  systemImage: selectedTab == .wardrobe ? "tshirt" : "calendar")
-                        }
+                        wardrobeModeMenu
                     }
                     ToolbarItemGroup(placement: .topBarTrailing) {
                         wardrobeActions
@@ -727,13 +714,17 @@ struct HomeView: View {
                         HomeThemeSkinToolbarShell(
                             descriptor: themedTopBarSegmentDescriptor,
                             style: .segment,
-                            horizontalPadding: classicSegmentShellHorizontalPadding,
-                            verticalPadding: classicSegmentShellVerticalPadding
+                            horizontalPadding: themedTopBarSegmentDescriptor == nil
+                                ? WardrobeTopBarMetrics.shellHorizontalPadding : WardrobeTopBarMetrics.classicSegmentShellHorizontalPadding,
+                            verticalPadding: themedTopBarSegmentDescriptor == nil
+                                ? WardrobeTopBarMetrics.shellVerticalPadding : WardrobeTopBarMetrics.classicSegmentShellVerticalPadding
                         ) {
-                            tabSwitcher
+                            wardrobeModeMenu
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundStyle(topBarIconForeground)
+                                .frame(minHeight: WardrobeTopBarMetrics.segmentVisualHeight)
                         }
                     }
-                    
                     ToolbarItem(placement: .topBarTrailing) {
                         HomeThemeSkinToolbarShell(
                             descriptor: themedTopBarGroupDescriptor,
@@ -768,6 +759,7 @@ struct HomeView: View {
                         clothing: nil,
                         initialBrandID: selectedBrandIDs.first,
                         initialTypes: selectedTypes,
+                        initialReservationKind: selectedTab == .fullPaymentReservation ? .fullPaymentReservation : nil,
                         continueFromDraft: continueFromDraft,
                         activityDraft: pendingActivityDraft
                     )
@@ -852,79 +844,27 @@ struct HomeView: View {
         }
     }
     
-    private var tabSwitcher: some View {
-        HStack(spacing: classicSegmentInterItemSpacing) {
-            Button {
-                setHomeTabWithoutContentAnimation(.wardrobe)
-            } label: {
-                VStack(spacing: WardrobeTopBarMetrics.segmentStackSpacing) {
-                    Group {
-                        if #available(iOS 18.0, *) {
-                            Image(systemName: selectedTab == .wardrobe ? "cabinet" : "cabinet.fill")
-                        } else {
-                            Image(systemName: selectedTab == .wardrobe ? "tshirt" : "tshirt.fill")
-                        }
-                    }
-                    .font(.system(size: WardrobeTopBarMetrics.segmentIconSize))
-                    Text("少女衣橱")
-                        .font(.system(size: WardrobeTopBarMetrics.segmentTextSize, weight: selectedTab == .wardrobe ? .bold : .medium))
-                        .themeSkinLegibleText(level: .inline, slot: .topBarSegment, descriptor: themedTopBarSegmentDescriptor)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.88)
+    private var wardrobeModeMenu: some View {
+        Menu {
+            ForEach(HomeTab.allCases, id: \.self) { tab in
+                Button(tab.title, systemImage: wardrobeModeIcon(for: tab)) {
+                    setHomeTabWithoutContentAnimation(tab)
                 }
-                .foregroundStyle(classicNavigationTabForeground(isSelected: selectedTab == .wardrobe, fallbackActiveColor: magicPalette.accent))
-                .padding(.horizontal, classicSegmentItemHorizontalPadding)
-                .padding(.vertical, classicSegmentItemVerticalPadding)
-                .background {
-                    classicNavigationTabSelectionBackground(isSelected: selectedTab == .wardrobe)
-                }
-                .frame(height: WardrobeTopBarMetrics.segmentVisualHeight)
-                .contentShape(Rectangle())
             }
-            
-            Button {
-                setHomeTabWithoutContentAnimation(.depositPlan)
-            } label: {
-                VStack(spacing: WardrobeTopBarMetrics.segmentStackSpacing) {
-                    if selectedTab == .wardrobe {
-                        if let indicator = depositMonthIndicator {
-                            switch indicator {
-                            case .current(let day):
-                                CalendarDayIcon(day: day)
-                                    .font(.system(size: WardrobeTopBarMetrics.segmentCalendarIconSize))
-                                    .foregroundStyle(classicNavigationTabForeground(isSelected: selectedTab == .depositPlan, fallbackActiveColor: magicPalette.accent))
-                                    .frame(width: WardrobeTopBarMetrics.segmentCalendarFrame, height: WardrobeTopBarMetrics.segmentCalendarFrame)
-                            case .next(let day):
-                                CalendarDayIcon(day: day)
-                                    .font(.system(size: WardrobeTopBarMetrics.segmentCalendarIconSize))
-                                    .foregroundStyle(classicNavigationTabForeground(isSelected: selectedTab == .depositPlan, fallbackActiveColor: magicPalette.cardAccent))
-                                    .frame(width: WardrobeTopBarMetrics.segmentCalendarFrame, height: WardrobeTopBarMetrics.segmentCalendarFrame)
-                            }
-                        } else {
-                            Image(systemName: "calendar.badge.clock")
-                                .font(.system(size: WardrobeTopBarMetrics.segmentIconSize))
-                        }
-                    } else {
-                        Image(systemName: selectedTab == .depositPlan ? "calendar.badge.clock" : "calendar")
-                            .font(.system(size: WardrobeTopBarMetrics.segmentIconSize))
-                    }
-                    Text("心愿尾款")
-                        .font(.system(size: WardrobeTopBarMetrics.segmentTextSize, weight: selectedTab == .depositPlan ? .bold : .medium))
-                        .themeSkinLegibleText(level: .inline, slot: .topBarSegment, descriptor: themedTopBarSegmentDescriptor)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.88)
-                }
-                .foregroundStyle(classicNavigationTabForeground(isSelected: selectedTab == .depositPlan, fallbackActiveColor: magicPalette.cardAccent))
-                .padding(.horizontal, classicSegmentItemHorizontalPadding)
-                .padding(.vertical, classicSegmentItemVerticalPadding)
-                .background {
-                    classicNavigationTabSelectionBackground(isSelected: selectedTab == .depositPlan)
-                }
-                .frame(height: WardrobeTopBarMetrics.segmentVisualHeight)
-                .contentShape(Rectangle())
-            }
+        } label: {
+            Label(selectedTab.title, systemImage: selectedTab.icon)
+                .lineLimit(1)
+                .minimumScaleFactor(0.85)
         }
-        .frame(width: classicSegmentContentWidth)
+        .accessibilityIdentifier("wardrobe.mode")
+    }
+
+    private func wardrobeModeIcon(for tab: HomeTab) -> String {
+        if #available(iOS 26, *), tab == .depositPlan, selectedTab == .wardrobe,
+           let day = upcomingFinalPaymentDay {
+            return "\(day).calendar"
+        }
+        return tab.icon
     }
 
     private func setHomeTabWithoutContentAnimation(_ tab: HomeTab) {
@@ -937,63 +877,22 @@ struct HomeView: View {
         }
     }
 
-    private var classicSegmentShellHorizontalPadding: CGFloat {
-        themedTopBarSegmentDescriptor == nil
-            ? WardrobeTopBarMetrics.shellHorizontalPadding
-            : WardrobeTopBarMetrics.classicSegmentShellHorizontalPadding
-    }
-
-    private var classicSegmentShellVerticalPadding: CGFloat {
-        themedTopBarSegmentDescriptor == nil
-            ? WardrobeTopBarMetrics.shellVerticalPadding
-            : WardrobeTopBarMetrics.classicSegmentShellVerticalPadding
-    }
-
-    private var classicSegmentInterItemSpacing: CGFloat {
-        themedTopBarSegmentDescriptor == nil
-            ? WardrobeTopBarMetrics.segmentInterItemSpacing
-            : WardrobeTopBarMetrics.classicSegmentInterItemSpacing
-    }
-
-    private var classicSegmentItemHorizontalPadding: CGFloat {
-        themedTopBarSegmentDescriptor == nil
-            ? 0
-            : WardrobeTopBarMetrics.classicSegmentItemHorizontalPadding
-    }
-
-    private var classicSegmentItemVerticalPadding: CGFloat {
-        themedTopBarSegmentDescriptor == nil
-            ? 0
-            : WardrobeTopBarMetrics.classicSegmentItemVerticalPadding
-    }
-
-    private var classicSegmentContentWidth: CGFloat? {
-        themedTopBarSegmentDescriptor == nil
-            ? nil
-            : WardrobeTopBarMetrics.classicSegmentContentWidth
-    }
-    
     private var topBarContentWidth: CGFloat {
         min(max(collectionWidth - 32, 0), 620)
     }
 
     private var activeSearchText: Binding<String> {
-        Binding(
-            get: { selectedTab == .wardrobe ? wardrobeSearchText : depositSearchText },
-            set: { newValue in
-                if selectedTab == .wardrobe {
-                    wardrobeSearchText = newValue
-                } else {
-                    depositSearchText = newValue
-                }
-            }
-        )
+        switch selectedTab {
+        case .wardrobe: return $wardrobeSearchText
+        case .depositPlan: return $depositSearchText
+        case .fullPaymentReservation: return $reservationSearchText
+        }
     }
 
     private var activeSearchPrompt: String {
-        selectedTab == .wardrobe
-            ? "搜索名称、品牌、标签、类型、颜色、尺码、价格范围等...".appLocalized
-            : "搜索心愿尾款名称、品牌、标签、价格...".appLocalized
+        selectedTab == .depositPlan
+            ? "搜索心愿尾款名称、品牌、标签、价格...".appLocalized
+            : "搜索名称、品牌、标签、类型、颜色、尺码、价格范围等...".appLocalized
     }
 
     private var wardrobeTopSearchBar: some View {
@@ -1060,40 +959,6 @@ struct HomeView: View {
         }
     }
 
-    private func classicNavigationTabForeground(isSelected: Bool, fallbackActiveColor: Color) -> Color {
-        guard let descriptor = themedTopBarSegmentDescriptor else {
-            return isSelected ? fallbackActiveColor : magicPalette.secondaryText
-        }
-
-        return isSelected
-            ? SkyConcertThemeSkin.readableAccent(for: descriptor, colorScheme: colorScheme)
-            : SkyConcertThemeSkin.labelColor(for: descriptor, colorScheme: colorScheme).opacity(0.72)
-    }
-
-    @ViewBuilder
-    private func classicNavigationTabSelectionBackground(isSelected: Bool) -> some View {
-        if let descriptor = themedTopBarSegmentDescriptor, isSelected {
-            Capsule()
-                .fill(
-                    LinearGradient(
-                        colors: [
-                            SkyConcertThemeSkin.shellFillTop(for: descriptor).opacity(0.98),
-                            SkyConcertThemeSkin.accentSoft(for: descriptor).opacity(0.72)
-                        ],
-                        startPoint: .topLeading,
-                        endPoint: .bottomTrailing
-                    )
-                )
-                .overlay {
-                    Capsule()
-                        .stroke(SkyConcertThemeSkin.shellStroke(for: descriptor).opacity(0.72), lineWidth: 0.8)
-                }
-                .shadow(color: SkyConcertThemeSkin.shadowColor(for: descriptor).opacity(0.22), radius: 3, x: 0, y: 1)
-        } else {
-            Color.clear
-        }
-    }
-    
     private var isInWardrobeEditMode: Bool {
         selectedTab == .wardrobe && (isSelectionMode || (sortOption == .custom && isEditing))
     }
@@ -1221,11 +1086,15 @@ struct HomeView: View {
     }
 
     private var storageFilterConfig: ClothingFilterService.FilterConfig {
+        clothingFilterConfig(status: depositStatusFilter)
+    }
+
+    private func clothingFilterConfig(status: DepositStatusFilter) -> ClothingFilterService.FilterConfig {
         .init(selectedTagIDs: selectedTagIDs, selectedBrandIDs: selectedBrandIDs,
               selectedTypes: selectedTypes, selectedColors: selectedColors,
               selectedSizes: selectedSizes, selectedLengths: selectedLengths,
               selectedConditions: selectedConditions, selectedAccessories: selectedAccessories,
-              depositStatusFilter: depositStatusFilter)
+              depositStatusFilter: status)
     }
 
     private var sortButton: some View {
@@ -1288,26 +1157,28 @@ struct HomeView: View {
         Menu {
             let _ = MenuPerfSignpost.menuContent("wardrobe.filter")
 
-            // 状态：全部 / 已拥有 / 全款预约 / 心愿尾款
-            Menu {
-                let _ = MenuPerfSignpost.menuContent("wardrobe.filter.deposit_status")
-                ForEach(DepositStatusFilter.allCases) { filter in
-                    Button {
-                        depositStatusFilter = filter
-                    } label: {
-                        HStack {
-                            Text(filter.displayName)
-                            if depositStatusFilter == filter {
-                                Image(systemName: "checkmark")
+            if selectedTab != .fullPaymentReservation {
+                // 状态：全部 / 已拥有 / 全款预约 / 心愿尾款
+                Menu {
+                    let _ = MenuPerfSignpost.menuContent("wardrobe.filter.deposit_status")
+                    ForEach(DepositStatusFilter.allCases) { filter in
+                        Button {
+                            depositStatusFilter = filter
+                        } label: {
+                            HStack {
+                                Text(filter.displayName)
+                                if depositStatusFilter == filter {
+                                    Image(systemName: "checkmark")
+                                }
                             }
                         }
                     }
+                } label: {
+                    Label(
+                        depositStatusFilter == .all ? "状态".appLocalized : depositStatusFilter.displayName,
+                        systemImage: depositStatusFilter.iconName
+                    )
                 }
-            } label: {
-                Label(
-                    depositStatusFilter == .all ? "状态".appLocalized : depositStatusFilter.displayName,
-                    systemImage: depositStatusFilter.iconName
-                )
             }
 
             // Tags Filter
@@ -1916,12 +1787,7 @@ struct HomeView: View {
 }
 
 extension HomeView {
-    private enum WardrobeMonthIndicator {
-        case current(Int)
-        case next(Int)
-    }
-
-    private var depositMonthIndicator: WardrobeMonthIndicator? {
+    private var upcomingFinalPaymentDay: Int? {
         let calendar = Calendar.current
         let now = Date()
         
@@ -1947,8 +1813,6 @@ extension HomeView {
             return chosen.map { calendar.component(.day, from: $0) }
         }
         
-        if let day = pickDay(in: currentInterval) { return .current(day) }
-        if let day = pickDay(in: nextInterval) { return .next(day) }
-        return nil
+        return pickDay(in: currentInterval) ?? pickDay(in: nextInterval)
     }
 }

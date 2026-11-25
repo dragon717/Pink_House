@@ -1133,6 +1133,7 @@ struct ClothingEditView: View {
     private var initialBrandID: UUID?
     private var initialTypes: Set<String>?
     private var initialTagID: UUID?
+    private var initialReservationKind: ClothingReservationKind?
     private var onSaved: ((Clothing) -> Void)?
     @State private var originalReservationKind: ClothingReservationKind = .owned
 
@@ -1141,6 +1142,7 @@ struct ClothingEditView: View {
         initialBrandID: UUID? = nil,
         initialTypes: Set<String>? = nil,
         initialTagID: UUID? = nil,
+        initialReservationKind: ClothingReservationKind? = nil,
         continueFromDraft: Bool = true,
         activityDraft: ClothingEditDraft? = nil,
         onSaved: ((Clothing) -> Void)? = nil
@@ -1149,6 +1151,7 @@ struct ClothingEditView: View {
         self.initialBrandID = initialBrandID
         self.initialTypes = initialTypes
         self.initialTagID = initialTagID
+        self.initialReservationKind = initialReservationKind
         self.continueFromDraft = continueFromDraft
         self.activityDraft = activityDraft
         self.onSaved = onSaved
@@ -1885,9 +1888,12 @@ struct ClothingEditView: View {
         } else {
             if let draftToRestore {
                 restoreFromDraft(draftToRestore)
-            } else if let initialTagID {
-                let descriptor = FetchDescriptor<Tag>(predicate: #Predicate { $0.id == initialTagID })
-                if let tag = try? modelContext.fetch(descriptor).first { selectedTags = [tag] }
+            } else {
+                if let initialReservationKind { reservationKind = initialReservationKind }
+                if let initialTagID {
+                    let descriptor = FetchDescriptor<Tag>(predicate: #Predicate { $0.id == initialTagID })
+                    if let tag = try? modelContext.fetch(descriptor).first { selectedTags = [tag] }
+                }
             }
             applyInitialValuesIfNeeded()
         }

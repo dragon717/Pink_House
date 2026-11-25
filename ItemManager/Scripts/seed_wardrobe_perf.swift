@@ -15,6 +15,7 @@ enum WardrobePerfSeedService {
     private static let accessoriesPerItemFlag = "--accessories-per-item"
     private static let seedImageSizeFlag = "--seed-image-size"
     private static let resetFlag = "--reset-wardrobe-perf"
+    private static let fullPaymentFixtureFlag = "--seed-full-payment-reservation"
     private static let generatedPrefix = "性能压测裙装"
 
     /// DEBUG-only launch-argument seeding entry.
@@ -33,6 +34,7 @@ enum WardrobePerfSeedService {
         let imageDirectory = parsedString(after: imageDirFlag, in: arguments)
         let shouldReset = arguments.contains(resetFlag)
         let isInMemory = modelContext.container.configurations.allSatisfy(\.isStoredInMemoryOnly)
+        let seedFullPayment = isInMemory && arguments.contains(fullPaymentFixtureFlag)
 
         if shouldReset {
             softDeleteExistingPerfItems(modelContext: modelContext)
@@ -65,6 +67,9 @@ enum WardrobePerfSeedService {
                 imagesPerItem: imagesPerItem,
                 seedImagePaths: seedImagePaths
             )
+            let isFullPaymentFixture = seedFullPayment && index == 4
+            let hasFinalPayment = index.isMultiple(of: 6)
+            let price = Decimal(120 + (index % 120) * 8)
             let clothing = Clothing(
                 name: "\(generatedPrefix) #\(index + 1)",
                 brand: nil,
@@ -77,13 +82,13 @@ enum WardrobePerfSeedService {
                 imagePaths: imagePaths,
                 isShared: false,
                 originalPrice: Decimal(180 + (index % 80) * 10),
-                price: Decimal(120 + (index % 120) * 8),
-                deposit: index % 6 == 0 ? Decimal(50) : Decimal(0),
-                balance: index % 6 == 0 ? Decimal(300 + index % 90) : Decimal(0),
+                price: price,
+                deposit: isFullPaymentFixture ? price : (hasFinalPayment ? 50 : 0),
+                balance: hasFinalPayment ? Decimal(300 + index % 90) : 0,
                 accessoriesPrice: 0,
                 purchaseDate: Calendar.current.date(byAdding: .day, value: -index, to: Date()) ?? Date(),
-                isDepositPlan: index % 6 == 0,
-                finalPaymentDate: index % 6 == 0 ? Date() : nil,
+                isDepositPlan: hasFinalPayment || isFullPaymentFixture,
+                finalPaymentDate: hasFinalPayment ? Date() : nil,
                 note: "Wardrobe perf seed item \(index + 1)",
                 stock: (index % 3) + 1,
                 status: .onShelf

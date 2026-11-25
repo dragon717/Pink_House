@@ -7,9 +7,10 @@
 
 import Foundation
 
-enum HomeTab {
+enum HomeTab: CaseIterable {
     case wardrobe
     case depositPlan
+    case fullPaymentReservation
 }
 
 enum LegalLinks {
