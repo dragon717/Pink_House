@@ -1,445 +1,200 @@
 import SwiftUI
-import SwiftData
+
+struct ClothingFilterOptions {
+    struct NamedOption: Identifiable, Equatable {
+        let id: UUID
+        let name: String
+    }
+
+    var tags: [NamedOption] = []
+    var brands: [NamedOption] = []
+    var fields: [ClothingField: [String]] = [:]
+}
 
 struct ClothingFilterMenu: View {
-    let clothings: [Clothing]
-    let tags: [Tag]
-    let brands: [Brand]
-    
-    @Binding var selectedTagIDs: Set<UUID>
-    @Binding var selectedBrandIDs: Set<UUID>
-    @Binding var selectedTypes: Set<String>
-    @Binding var selectedColors: Set<String>
-    @Binding var selectedSizes: Set<String>
-    @Binding var selectedLengths: Set<String>
-    @Binding var selectedConditions: Set<String>
-    @Binding var selectedAccessories: Set<String>
-    
-    @ObservedObject private var visibilityManager = FieldVisibilityManager.shared
-    
-    // 特殊筛选值：与 HomeView 中定义的一致
-    static let noTagUUID = UUID(uuidString: "00000000-0000-0000-0000-000000000001")!
-    static let noBrandUUID = UUID(uuidString: "00000000-0000-0000-0000-000000000002")!
-    
-    // 字符串类型字段的"无"标记
-    static let noTypeMarker = "__NO_TYPE__"
-    static let noColorMarker = "__NO_COLOR__"
-    static let noSizeMarker = "__NO_SIZE__"
-    static let noLengthMarker = "__NO_LENGTH__"
-    static let noConditionMarker = "__NO_CONDITION__"
-    static let noAccessoryMarker = "__NO_ACCESSORY__"
-    
+    @Binding var filterConfig: ClothingFilterService.FilterConfig
+    let options: ClothingFilterOptions
+
     var body: some View {
         Menu {
-            // Tags Filter
-            Menu {
-                Button(role: .destructive) {
-                    selectedTagIDs.removeAll()
-                } label: {
-                    Label("清除筛选".appLocalized, systemImage: "xmark.circle")
-                }
-                
-                // 无标签选项
-                Button {
-                    if selectedTagIDs.contains(ClothingFilterMenu.noTagUUID) {
-                        selectedTagIDs.remove(ClothingFilterMenu.noTagUUID)
-                    } else {
-                        selectedTagIDs.removeAll()
-                        selectedTagIDs.insert(ClothingFilterMenu.noTagUUID)
-                    }
-                } label: {
-                    HStack {
-                        Text("无标签".appLocalized)
-                        if selectedTagIDs.contains(ClothingFilterMenu.noTagUUID) {
-                            Image(systemName: "checkmark")
-                        }
-                    }
-                }
-                
-                ForEach(tags) { tag in
-                    Button {
-                        if selectedTagIDs.contains(tag.id) {
-                            selectedTagIDs.remove(tag.id)
-                        } else {
-                            selectedTagIDs.removeAll()
-                            selectedTagIDs.insert(tag.id)
-                        }
-                    } label: {
-                        HStack {
-                            Text(tag.name)
-                            if selectedTagIDs.contains(tag.id) {
-                                Image(systemName: "checkmark")
-                            }
-                        }
-                    }
-                }
-            } label: {
-                let selectedTagName: String? = selectedTagIDs.first.flatMap { id in
-                    if id == ClothingFilterMenu.noTagUUID {
-                        return "无标签".appLocalized
-                    }
-                    return tags.first(where: { $0.id == id })?.name
-                }
-                Label(selectedTagName ?? "标签".appLocalized, systemImage: selectedTagIDs.isEmpty ? "tag" : "tag.fill")
-            }
-            
-            // Brands Filter
-            Menu {
-                Button(role: .destructive) {
-                    selectedBrandIDs.removeAll()
-                } label: {
-                    Label("清除筛选".appLocalized, systemImage: "xmark.circle")
-                }
-                
-                // 无品牌选项
-                Button {
-                    if selectedBrandIDs.contains(ClothingFilterMenu.noBrandUUID) {
-                        selectedBrandIDs.remove(ClothingFilterMenu.noBrandUUID)
-                    } else {
-                        selectedBrandIDs.removeAll()
-                        selectedBrandIDs.insert(ClothingFilterMenu.noBrandUUID)
-                    }
-                } label: {
-                    HStack {
-                        Text("无品牌".appLocalized)
-                        if selectedBrandIDs.contains(ClothingFilterMenu.noBrandUUID) {
-                            Image(systemName: "checkmark")
-                        }
-                    }
-                }
-                
-                ForEach(brands) { brand in
-                    Button {
-                        if selectedBrandIDs.contains(brand.id) {
-                            selectedBrandIDs.remove(brand.id)
-                        } else {
-                            selectedBrandIDs.removeAll()
-                            selectedBrandIDs.insert(brand.id)
-                        }
-                    } label: {
-                        HStack {
-                            Text(brand.name)
-                            if selectedBrandIDs.contains(brand.id) {
-                                Image(systemName: "checkmark")
-                            }
-                        }
-                    }
-                }
-            } label: {
-                let selectedBrandName: String? = selectedBrandIDs.first.flatMap { id in
-                    if id == ClothingFilterMenu.noBrandUUID {
-                        return "无品牌".appLocalized
-                    }
-                    return brands.first(where: { $0.id == id })?.name
-                }
-                Label(selectedBrandName ?? "品牌".appLocalized, systemImage: selectedBrandIDs.isEmpty ? "bag" : "bag.fill")
-            }
-            
-            // String-based Filters
-            ForEach(visibilityManager.fieldOrder, id: \.self) { field in
-                if visibilityManager.isVisible(field) {
-                    buildFilterSection(for: field)
+            statusMenu
+            namedMenu("标签", icon: "tag", options: options.tags, emptyName: "无标签",
+                      emptyID: ClothingFilterService.noTagUUID, selection: $filterConfig.selectedTagIDs)
+            namedMenu("品牌", icon: "bag", options: options.brands, emptyName: "无品牌",
+                      emptyID: ClothingFilterService.noBrandUUID, selection: $filterConfig.selectedBrandIDs)
+            ForEach(ClothingField.allCases) { field in fieldMenu(field) }
+            if filterConfig.isActive {
+                Button("清除筛选".appLocalized, systemImage: "xmark.circle", role: .destructive) {
+                    filterConfig = .init()
                 }
             }
-            
         } label: {
-            Label("筛选".appLocalized, systemImage: "line.3.horizontal.decrease.circle")
+            Image(systemName: "line.3.horizontal.decrease.circle")
+                .symbolVariant(filterConfig.isActive ? .fill : .none)
+                .accessibilityLabel("筛选".appLocalized)
         }
     }
-    
-    @ViewBuilder
-    private func buildFilterSection(for field: ClothingField) -> some View {
+
+    private var statusMenu: some View {
+        Menu {
+            ForEach(DepositStatusFilter.allCases) { status in
+                Button {
+                    filterConfig.depositStatusFilter = status
+                } label: {
+                    checkmarkLabel(status.displayName, selected: filterConfig.depositStatusFilter == status)
+                }
+            }
+        } label: {
+            let status = filterConfig.depositStatusFilter
+            Label(status == .all ? "状态".appLocalized : status.displayName, systemImage: status.iconName)
+        }
+    }
+
+    private func namedMenu(_ name: String, icon: String, options: [ClothingFilterOptions.NamedOption],
+                           emptyName: String, emptyID: UUID, selection: Binding<Set<UUID>>) -> some View {
+        let rows = [.init(id: emptyID, name: emptyName.appLocalized)] + options
+        let selectedName = rows.first { selection.wrappedValue.contains($0.id) }?.name
+        return Menu {
+            Button("清除筛选".appLocalized, systemImage: "xmark.circle", role: .destructive) {
+                selection.wrappedValue.removeAll()
+            }
+            ForEach(rows) { row in
+                Button {
+                    selection.wrappedValue = selection.wrappedValue.contains(row.id) ? [] : [row.id]
+                } label: {
+                    checkmarkLabel(row.name, selected: selection.wrappedValue.contains(row.id))
+                }
+            }
+        } label: {
+            Label(selectedName ?? name.appLocalized, systemImage: icon)
+        }
+    }
+
+    private func checkmarkLabel(_ title: String, selected: Bool) -> some View {
+        HStack {
+            Text(title)
+            if selected { Image(systemName: "checkmark") }
+        }
+    }
+
+    private func fieldMenu(_ field: ClothingField) -> some View {
+        let marker: String
+        let selection: Binding<Set<String>>
         switch field {
-        case .types:
-            // 类型筛选需要特殊处理"无类型"选项
-            Menu {
-                Button(role: .destructive) {
-                    selectedTypes.removeAll()
-                } label: {
-                    Label("清除筛选".appLocalized, systemImage: "xmark.circle")
-                }
-                
-                // 无类型选项
+        case .types: (marker, selection) = (ClothingFilterService.noTypeMarker, $filterConfig.selectedTypes)
+        case .colors: (marker, selection) = (ClothingFilterService.noColorMarker, $filterConfig.selectedColors)
+        case .sizes: (marker, selection) = (ClothingFilterService.noSizeMarker, $filterConfig.selectedSizes)
+        case .length: (marker, selection) = (ClothingFilterService.noLengthMarker, $filterConfig.selectedLengths)
+        case .condition: (marker, selection) = (ClothingFilterService.noConditionMarker, $filterConfig.selectedConditions)
+        case .accessories: (marker, selection) = (ClothingFilterService.noAccessoryMarker, $filterConfig.selectedAccessories)
+        }
+        return FilterSubmenuView(field: field, options: options.fields[field] ?? [],
+                                 noValueMarker: marker, selection: selection, trackWardrobePerformance: false)
+    }
+}
+
+struct FilterSubmenuView: View, Equatable {
+    let field: ClothingField
+    let options: [String]
+    let noValueMarker: String
+    @Binding var selection: Set<String>
+    var trackWardrobePerformance = true
+
+    static func == (lhs: FilterSubmenuView, rhs: FilterSubmenuView) -> Bool {
+        lhs.field == rhs.field &&
+            lhs.options == rhs.options &&
+            lhs.noValueMarker == rhs.noValueMarker &&
+            lhs.selection == rhs.selection &&
+            lhs.trackWardrobePerformance == rhs.trackWardrobePerformance
+    }
+
+    var body: some View {
+        // menu-perf: wardrobe reusable string filter submenu
+        Menu {
+            if trackWardrobePerformance {
+                let _ = MenuPerfSignpost.menuContent("wardrobe.filter.\(field.rawValue)")
+            }
+            Button(role: .destructive) {
+                selection.removeAll()
+            } label: {
+                Label("清除筛选".appLocalized, systemImage: "xmark.circle")
+            }
+
+            if field != .condition {
                 Button {
-                    if selectedTypes.contains(ClothingFilterMenu.noTypeMarker) {
-                        selectedTypes.remove(ClothingFilterMenu.noTypeMarker)
+                    if selection.contains(noValueMarker) {
+                        selection.remove(noValueMarker)
                     } else {
-                        selectedTypes.removeAll()
-                        selectedTypes.insert(ClothingFilterMenu.noTypeMarker)
+                        selection.removeAll()
+                        selection.insert(noValueMarker)
                     }
                 } label: {
                     HStack {
-                        Text("无类型".appLocalized)
-                        if selectedTypes.contains(ClothingFilterMenu.noTypeMarker) {
+                        Text(emptyDisplayName.appLocalized)
+                        if selection.contains(noValueMarker) {
                             Image(systemName: "checkmark")
                         }
                     }
                 }
-                
-                ForEach(getAllValues(for: \.types), id: \.self) { type in
-                    Button {
-                        if selectedTypes.contains(type) {
-                            selectedTypes.remove(type)
-                        } else {
-                            selectedTypes.removeAll()
-                            selectedTypes.insert(type)
-                        }
-                    } label: {
-                        HStack {
-                            Text(type)
-                            if selectedTypes.contains(type) {
-                                Image(systemName: "checkmark")
-                            }
-                        }
-                    }
-                }
-            } label: {
-                let selectedTypeName: String? = selectedTypes.first.flatMap { type in
-                    type == ClothingFilterMenu.noTypeMarker ? "无类型".appLocalized : type
-                }
-                Label(selectedTypeName ?? "类型".appLocalized, systemImage: selectedTypes.isEmpty ? "tshirt" : "tshirt.fill")
             }
-            
-        case .colors:
-            // 颜色筛选需要特殊处理"无颜色"选项
-            Menu {
-                Button(role: .destructive) {
-                    selectedColors.removeAll()
-                } label: {
-                    Label("清除筛选".appLocalized, systemImage: "xmark.circle")
-                }
-                
-                // 无颜色选项
+
+            ForEach(options, id: \.self) { value in
                 Button {
-                    if selectedColors.contains(ClothingFilterMenu.noColorMarker) {
-                        selectedColors.remove(ClothingFilterMenu.noColorMarker)
+                    if selection.contains(value) {
+                        selection.remove(value)
                     } else {
-                        selectedColors.removeAll()
-                        selectedColors.insert(ClothingFilterMenu.noColorMarker)
+                        selection.removeAll()
+                        selection.insert(value)
                     }
                 } label: {
                     HStack {
-                        Text("无颜色".appLocalized)
-                        if selectedColors.contains(ClothingFilterMenu.noColorMarker) {
+                        Text(value)
+                        if selection.contains(value) {
                             Image(systemName: "checkmark")
                         }
                     }
                 }
-                
-                ForEach(getAllValues(for: \.colors), id: \.self) { color in
-                    Button {
-                        if selectedColors.contains(color) {
-                            selectedColors.remove(color)
-                        } else {
-                            selectedColors.removeAll()
-                            selectedColors.insert(color)
-                        }
-                    } label: {
-                        HStack {
-                            Text(color)
-                            if selectedColors.contains(color) {
-                                Image(systemName: "checkmark")
-                            }
-                        }
-                    }
-                }
-            } label: {
-                let selectedColorName: String? = selectedColors.first.flatMap { color in
-                    color == ClothingFilterMenu.noColorMarker ? "无颜色".appLocalized : color
-                }
-                Label(selectedColorName ?? "颜色".appLocalized, systemImage: selectedColors.isEmpty ? "paintpalette" : "paintpalette.fill")
             }
-            
-        case .sizes:
-            // 尺码筛选需要特殊处理"无尺码"选项
-            Menu {
-                Button(role: .destructive) {
-                    selectedSizes.removeAll()
-                } label: {
-                    Label("清除筛选".appLocalized, systemImage: "xmark.circle")
-                }
-                
-                // 无尺码选项
-                Button {
-                    if selectedSizes.contains(ClothingFilterMenu.noSizeMarker) {
-                        selectedSizes.remove(ClothingFilterMenu.noSizeMarker)
-                    } else {
-                        selectedSizes.removeAll()
-                        selectedSizes.insert(ClothingFilterMenu.noSizeMarker)
-                    }
-                } label: {
-                    HStack {
-                        Text("无尺码".appLocalized)
-                        if selectedSizes.contains(ClothingFilterMenu.noSizeMarker) {
-                            Image(systemName: "checkmark")
-                        }
-                    }
-                }
-                
-                ForEach(getAllValues(for: \.sizes), id: \.self) { size in
-                    Button {
-                        if selectedSizes.contains(size) {
-                            selectedSizes.remove(size)
-                        } else {
-                            selectedSizes.removeAll()
-                            selectedSizes.insert(size)
-                        }
-                    } label: {
-                        HStack {
-                            Text(size)
-                            if selectedSizes.contains(size) {
-                                Image(systemName: "checkmark")
-                            }
-                        }
-                    }
-                }
-            } label: {
-                let selectedSizeName: String? = selectedSizes.first.flatMap { size in
-                    size == ClothingFilterMenu.noSizeMarker ? "无尺码".appLocalized : size
-                }
-                Label(selectedSizeName ?? "尺码".appLocalized, systemImage: selectedSizes.isEmpty ? "ruler" : "ruler.fill")
-            }
-            
-        case .length:
-            // 衣长筛选需要特殊处理"无衣长"选项
-            Menu {
-                Button(role: .destructive) {
-                    selectedLengths.removeAll()
-                } label: {
-                    Label("清除筛选".appLocalized, systemImage: "xmark.circle")
-                }
-                
-                // 无衣长选项
-                Button {
-                    if selectedLengths.contains(ClothingFilterMenu.noLengthMarker) {
-                        selectedLengths.remove(ClothingFilterMenu.noLengthMarker)
-                    } else {
-                        selectedLengths.removeAll()
-                        selectedLengths.insert(ClothingFilterMenu.noLengthMarker)
-                    }
-                } label: {
-                    HStack {
-                        Text("无衣长".appLocalized)
-                        if selectedLengths.contains(ClothingFilterMenu.noLengthMarker) {
-                            Image(systemName: "checkmark")
-                        }
-                    }
-                }
-                
-                ForEach(getAllValues(for: \.length), id: \.self) { length in
-                    Button {
-                        if selectedLengths.contains(length) {
-                            selectedLengths.remove(length)
-                        } else {
-                            selectedLengths.removeAll()
-                            selectedLengths.insert(length)
-                        }
-                    } label: {
-                        HStack {
-                            Text(length)
-                            if selectedLengths.contains(length) {
-                                Image(systemName: "checkmark")
-                            }
-                        }
-                    }
-                }
-            } label: {
-                let selectedLengthName: String? = selectedLengths.first.flatMap { length in
-                    length == ClothingFilterMenu.noLengthMarker ? "无衣长".appLocalized : length
-                }
-                Label(selectedLengthName ?? "衣长".appLocalized, systemImage: selectedLengths.isEmpty ? "arrow.up.and.down" : "arrow.up.and.down.circle.fill")
-            }
-            
-        case .condition:
-            // 状态筛选需要特殊处理"无状况"选项
-            Menu {
-                Button(role: .destructive) {
-                    selectedConditions.removeAll()
-                } label: {
-                    Label("清除筛选".appLocalized, systemImage: "xmark.circle")
-                }
-                
-                ForEach(ClothingCondition.options, id: \.self) { condition in
-                    Button {
-                        if selectedConditions.contains(condition) {
-                            selectedConditions.remove(condition)
-                        } else {
-                            selectedConditions.removeAll()
-                            selectedConditions.insert(condition)
-                        }
-                    } label: {
-                        HStack {
-                            Text(condition)
-                            if selectedConditions.contains(condition) {
-                                Image(systemName: "checkmark")
-                            }
-                        }
-                    }
-                }
-            } label: {
-                let selectedConditionName: String? = selectedConditions.first.flatMap { condition in
-                    condition == ClothingFilterMenu.noConditionMarker ? "无状况".appLocalized : condition
-                }
-                Label(selectedConditionName ?? "状况".appLocalized, systemImage: selectedConditions.isEmpty ? "star" : "star.fill")
-            }
-            
-        case .accessories:
-            // 小物筛选需要特殊处理"无小物"选项
-            Menu {
-                Button(role: .destructive) {
-                    selectedAccessories.removeAll()
-                } label: {
-                    Label("清除筛选".appLocalized, systemImage: "xmark.circle")
-                }
-                
-                // 无小物选项
-                Button {
-                    if selectedAccessories.contains(ClothingFilterMenu.noAccessoryMarker) {
-                        selectedAccessories.remove(ClothingFilterMenu.noAccessoryMarker)
-                    } else {
-                        selectedAccessories.removeAll()
-                        selectedAccessories.insert(ClothingFilterMenu.noAccessoryMarker)
-                    }
-                } label: {
-                    HStack {
-                        Text("无小物".appLocalized)
-                        if selectedAccessories.contains(ClothingFilterMenu.noAccessoryMarker) {
-                            Image(systemName: "checkmark")
-                        }
-                    }
-                }
-                
-                ForEach(getAllValues(for: \.accessories), id: \.self) { accessory in
-                    Button {
-                        if selectedAccessories.contains(accessory) {
-                            selectedAccessories.remove(accessory)
-                        } else {
-                            selectedAccessories.removeAll()
-                            selectedAccessories.insert(accessory)
-                        }
-                    } label: {
-                        HStack {
-                            Text(accessory)
-                            if selectedAccessories.contains(accessory) {
-                                Image(systemName: "checkmark")
-                            }
-                        }
-                    }
-                }
-            } label: {
-                let selectedAccessoryName: String? = selectedAccessories.first.flatMap { accessory in
-                    accessory == ClothingFilterMenu.noAccessoryMarker ? "无小物".appLocalized : accessory
-                }
-                Label(selectedAccessoryName ?? "小物".appLocalized, systemImage: selectedAccessories.isEmpty ? "sparkles" : "sparkles.rectangle.stack.fill")
-            }
+        } label: {
+            Label(selectedDisplayName ?? field.displayName, systemImage: selection.isEmpty ? iconName : selectedIconName)
         }
     }
-    
-    // Helper to extract unique values from comma-separated strings
-    private func getAllValues(for keyPath: KeyPath<Clothing, String>) -> [String] {
-        let allString = clothings.map { $0[keyPath: keyPath] }.joined(separator: ",")
-        // Replace Chinese comma with English comma before splitting
-        let normalizedString = allString.replacingOccurrences(of: "，", with: ",")
-        return Array(Set(normalizedString.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty })).sorted()
+
+    private var selectedDisplayName: String? {
+        guard let value = selection.first else { return nil }
+        return value == noValueMarker ? emptyDisplayName.appLocalized : value
+    }
+
+    private var emptyDisplayName: String {
+        switch field {
+        case .types: return "无类型"
+        case .colors: return "无颜色"
+        case .sizes: return "无尺码"
+        case .length: return "无衣长"
+        case .condition: return "无状况"
+        case .accessories: return "无小物"
+        }
+    }
+
+    private var iconName: String {
+        switch field {
+        case .types: return "tshirt"
+        case .colors: return "paintpalette"
+        case .sizes: return "ruler"
+        case .length: return "arrow.up.and.down"
+        case .condition: return "sparkles"
+        case .accessories: return "crown"
+        }
+    }
+
+    private var selectedIconName: String {
+        switch field {
+        case .types: return "tshirt.fill"
+        case .colors: return "paintpalette.fill"
+        case .sizes: return "ruler.fill"
+        case .length: return "arrow.up.and.down.circle.fill"
+        case .condition: return "sparkles"
+        case .accessories: return "crown.fill"
+        }
     }
 }

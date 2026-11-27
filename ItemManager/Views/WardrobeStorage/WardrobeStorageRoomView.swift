@@ -8,8 +8,8 @@ struct WardrobeStorageRoomView: View {
     @Environment(\.colorScheme) private var colorScheme
     @Environment(ThemeManager.self) private var themeManager
     @Environment(\.colorSchemeContrast) private var contrast
-    var filterConfig = ClothingFilterService.FilterConfig()
-    var filterDescription: String?
+    @Binding var filterConfig: ClothingFilterService.FilterConfig
+    let filterOptions: ClothingFilterOptions
     @AppStorage("UserPreference_SortOption") private var sortOption: SortOption = .createdAtDesc
     @AppStorage("UserPreference_PreferredBrandID") private var preferredBrandID = ""
     @Query(sort: \Clothing.createdAt, order: .reverse) private var clothings: [Clothing]
@@ -31,9 +31,10 @@ struct WardrobeStorageRoomView: View {
     @State private var imageFailureCount = 0
     @State private var preparationID = UUID()
 
-    init(destination: WardrobeStorageDestination, filterConfig: ClothingFilterService.FilterConfig = .init(), filterDescription: String? = nil) {
-        self.filterDescription = filterDescription
-        self.filterConfig = filterConfig
+    init(destination: WardrobeStorageDestination, filterConfig: Binding<ClothingFilterService.FilterConfig>,
+         filterOptions: ClothingFilterOptions = .init()) {
+        _filterConfig = filterConfig
+        self.filterOptions = filterOptions
         _selectedDestination = State(initialValue: destination)
     }
 
@@ -72,14 +73,6 @@ struct WardrobeStorageRoomView: View {
                 categoryRail
                 VStack(spacing: 10) {
                     roomHeader(count: collection.reduce(0) { $0 + $1.quantity }, pendingCount: collection.filter { $0.statusLabel != nil }.count)
-                    if filterConfig.isActive {
-                        Label(filterDescription ?? "筛选".appLocalized, systemImage: "line.3.horizontal.decrease")
-                            .font(.system(size: 12))
-                            .foregroundStyle(palette.secondary.color)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .padding(6)
-                            .background(palette.label.color, in: RoundedRectangle(cornerRadius: 10))
-                    }
                     if listMode {
                         searchField
                     }
@@ -124,6 +117,10 @@ struct WardrobeStorageRoomView: View {
         .toolbarBackground(.visible, for: .navigationBar)
         .toolbarColorScheme(palette.label.luminance < 0.18 ? .dark : .light, for: .navigationBar)
         .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                ClothingFilterMenu(filterConfig: $filterConfig, options: filterOptions)
+                    .accessibilityIdentifier("storage.filter")
+            }
             if let customCabinet {
                 ToolbarItem(placement: .topBarTrailing) {
                     Menu {
@@ -331,13 +328,13 @@ struct WardrobeStorageRoomView: View {
         ContentUnavailableView {
             Label("没有找到这件收藏".appLocalized, systemImage: "magnifyingglass")
         } description: {
-            Text((filterConfig.isActive ? "返回衣橱调整筛选条件，或更换搜索关键词。" : "换个关键词，或看看全部收藏。").appLocalized)
+            Text("换个关键词，或看看全部收藏。".appLocalized)
         } actions: {
             if !searchText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                 Button("清除搜索".appLocalized) { searchText = "" }
             }
             if filterConfig.isActive {
-                Button("返回衣橱".appLocalized) { dismiss() }
+                Button("清除筛选".appLocalized) { filterConfig = .init() }
             }
         }
         .background(palette.label.color, in: RoundedRectangle(cornerRadius: 20))

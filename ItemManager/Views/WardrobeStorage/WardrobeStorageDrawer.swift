@@ -2,7 +2,8 @@ import SwiftUI
 import SwiftData
 
 struct WardrobeStorageDrawer: View {
-    var filterConfig = ClothingFilterService.FilterConfig()
+    @Binding var filterConfig: ClothingFilterService.FilterConfig
+    let filterOptions: ClothingFilterOptions
     @AppStorage("UserPreference_SortOption") private var sortOption: SortOption = .createdAtDesc
     @AppStorage("UserPreference_PreferredBrandID") private var preferredBrandID = ""
     @Query(sort: \Clothing.createdAt, order: .reverse) private var clothings: [Clothing]
@@ -50,6 +51,12 @@ struct WardrobeStorageDrawer: View {
                                 .font(.system(size: 12)).foregroundStyle(palette.secondary.color)
                         }
                         Spacer(minLength: 8)
+                        ClothingFilterMenu(filterConfig: $filterConfig, options: filterOptions)
+                            .buttonStyle(.plain)
+                            .foregroundStyle(palette.primary.color)
+                            .frame(width: 44, height: 44)
+                            .background(.thinMaterial, in: Circle())
+                            .accessibilityIdentifier("storage.filter")
                         Button(action: onClose) {
                             Image(systemName: "xmark").font(.system(size: 14, weight: .medium))
                                 .frame(width: 44, height: 44)

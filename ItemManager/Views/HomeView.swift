@@ -114,11 +114,6 @@ private struct WardrobeMenuFacetSourceKey: Equatable, Sendable {
     let brands: [WardrobeMenuFacetNamedRow]
 }
 
-private struct WardrobeMenuNamedOption: Identifiable, Equatable {
-    let id: UUID
-    let name: String
-}
-
 private struct WardrobeMenuFacetSnapshot: Equatable, Sendable {
     let types: [String]
     let colors: [String]
@@ -145,8 +140,8 @@ private final class WardrobeMenuFacetCache: ObservableObject {
     @Published private(set) var accessories: [String] = []
     @Published private(set) var tagNameByID: [UUID: String] = [:]
     @Published private(set) var brandNameByID: [UUID: String] = [:]
-    @Published private(set) var tagOptions: [WardrobeMenuNamedOption] = []
-    @Published private(set) var brandOptions: [WardrobeMenuNamedOption] = []
+    @Published private(set) var tagOptions: [ClothingFilterOptions.NamedOption] = []
+    @Published private(set) var brandOptions: [ClothingFilterOptions.NamedOption] = []
 
     private var lastSourceKey: WardrobeMenuFacetSourceKey?
     private var lastSnapshot: WardrobeMenuFacetSnapshot?
@@ -185,6 +180,11 @@ private final class WardrobeMenuFacetCache: ObservableObject {
         }
     }
 
+    var filterOptions: ClothingFilterOptions {
+        .init(tags: tagOptions, brands: brandOptions,
+              fields: Dictionary(uniqueKeysWithValues: ClothingField.allCases.map { ($0, options(for: $0)) }))
+    }
+
     private func apply(_ snapshot: WardrobeMenuFacetSnapshot) {
         guard snapshot != lastSnapshot else { return }
         lastSnapshot = snapshot
@@ -196,8 +196,8 @@ private final class WardrobeMenuFacetCache: ObservableObject {
         accessories = snapshot.accessories
         tagNameByID = snapshot.tagNameByID
         brandNameByID = snapshot.brandNameByID
-        tagOptions = snapshot.tagOptions.map { WardrobeMenuNamedOption(id: $0.id, name: $0.name) }
-        brandOptions = snapshot.brandOptions.map { WardrobeMenuNamedOption(id: $0.id, name: $0.name) }
+        tagOptions = snapshot.tagOptions.map { ClothingFilterOptions.NamedOption(id: $0.id, name: $0.name) }
+        brandOptions = snapshot.brandOptions.map { ClothingFilterOptions.NamedOption(id: $0.id, name: $0.name) }
         _ = MenuPerfSignpost.facetCacheRefresh(inputCount: snapshot.tagOptions.count + snapshot.brandOptions.count, outputCount: snapshot.optionCount)
     }
 
@@ -273,108 +273,6 @@ private final class WardrobeMenuFacetCache: ObservableObject {
     }
 }
 
-private struct FilterSubmenuView: View, Equatable {
-    let field: ClothingField
-    let options: [String]
-    let noValueMarker: String
-    @Binding var selection: Set<String>
-
-    static func == (lhs: FilterSubmenuView, rhs: FilterSubmenuView) -> Bool {
-        lhs.field == rhs.field &&
-            lhs.options == rhs.options &&
-            lhs.noValueMarker == rhs.noValueMarker &&
-            lhs.selection == rhs.selection
-    }
-
-    var body: some View {
-        // menu-perf: wardrobe reusable string filter submenu
-        Menu {
-            let _ = MenuPerfSignpost.menuContent("wardrobe.filter.\(field.rawValue)")
-            Button(role: .destructive) {
-                selection.removeAll()
-            } label: {
-                Label("清除筛选".appLocalized, systemImage: "xmark.circle")
-            }
-
-            if field != .condition {
-                Button {
-                    if selection.contains(noValueMarker) {
-                        selection.remove(noValueMarker)
-                    } else {
-                        selection.removeAll()
-                        selection.insert(noValueMarker)
-                    }
-                } label: {
-                    HStack {
-                        Text(emptyDisplayName.appLocalized)
-                        if selection.contains(noValueMarker) {
-                            Image(systemName: "checkmark")
-                        }
-                    }
-                }
-            }
-
-            ForEach(options, id: \.self) { value in
-                Button {
-                    if selection.contains(value) {
-                        selection.remove(value)
-                    } else {
-                        selection.removeAll()
-                        selection.insert(value)
-                    }
-                } label: {
-                    HStack {
-                        Text(value)
-                        if selection.contains(value) {
-                            Image(systemName: "checkmark")
-                        }
-                    }
-                }
-            }
-        } label: {
-            Label(selectedDisplayName ?? field.displayName, systemImage: selection.isEmpty ? iconName : selectedIconName)
-        }
-    }
-
-    private var selectedDisplayName: String? {
-        guard let value = selection.first else { return nil }
-        return value == noValueMarker ? emptyDisplayName.appLocalized : value
-    }
-
-    private var emptyDisplayName: String {
-        switch field {
-        case .types: return "无类型"
-        case .colors: return "无颜色"
-        case .sizes: return "无尺码"
-        case .length: return "无衣长"
-        case .condition: return "无状况"
-        case .accessories: return "无小物"
-        }
-    }
-
-    private var iconName: String {
-        switch field {
-        case .types: return "tshirt"
-        case .colors: return "paintpalette"
-        case .sizes: return "ruler"
-        case .length: return "arrow.up.and.down"
-        case .condition: return "sparkles"
-        case .accessories: return "crown"
-        }
-    }
-
-    private var selectedIconName: String {
-        switch field {
-        case .types: return "tshirt.fill"
-        case .colors: return "paintpalette.fill"
-        case .sizes: return "ruler.fill"
-        case .length: return "arrow.up.and.down.circle.fill"
-        case .condition: return "sparkles"
-        case .accessories: return "crown.fill"
-        }
-    }
-}
-
 struct HomeView: View {
     @Environment(\.modelContext) private var modelContext
     @Environment(\.isRoutePageActive) private var isRoutePageActive
@@ -398,6 +296,8 @@ struct HomeView: View {
     @Binding var selectedTab: HomeTab
     @State private var showingAddSheet = false
     @State private var showingStorageDrawer = false
+    // 抽屉与柜内共享筛选，衣橱首页有自己的筛选状态。
+    @State private var cabinetFilterConfig = ClothingFilterService.FilterConfig()
     @State private var storageCategory: WardrobeStorageDestination?
     @Environment(\.accessibilityReduceMotion) private var reduceStorageMotion
     @State private var showingBatchImportSheet = false
@@ -690,7 +590,8 @@ struct HomeView: View {
                 ClothingDetailView(clothing: clothing)
             }
             .navigationDestination(item: $storageCategory) { category in
-                WardrobeStorageRoomView(destination: category, filterConfig: storageFilterConfig, filterDescription: getFilterDescription())
+                WardrobeStorageRoomView(destination: category, filterConfig: $cabinetFilterConfig,
+                                       filterOptions: menuFacetCache.filterOptions)
             }
             .onChange(of: showingBatchImportSheet) { _, newValue in
                 if newValue {
@@ -811,7 +712,8 @@ struct HomeView: View {
         .accessibilityHidden(showingStorageDrawer)
         .overlay {
             if showingStorageDrawer {
-                WardrobeStorageDrawer(filterConfig: storageFilterConfig, onClose: closeStorageDrawer) { category in
+                WardrobeStorageDrawer(filterConfig: $cabinetFilterConfig, filterOptions: menuFacetCache.filterOptions,
+                                      onClose: closeStorageDrawer) { category in
                     closeStorageDrawer()
                     if category.id != WardrobeStorageCategory.wardrobe.rawValue { storageCategory = category }
                 }
@@ -1085,10 +987,6 @@ struct HomeView: View {
         .accessibilityIdentifier("wardrobe.moreActions")
     }
 
-    private var storageFilterConfig: ClothingFilterService.FilterConfig {
-        clothingFilterConfig(status: depositStatusFilter)
-    }
-
     private func clothingFilterConfig(status: DepositStatusFilter) -> ClothingFilterService.FilterConfig {
         .init(selectedTagIDs: selectedTagIDs, selectedBrandIDs: selectedBrandIDs,
               selectedTypes: selectedTypes, selectedColors: selectedColors,
@@ -1298,10 +1196,8 @@ struct HomeView: View {
 
         } label: {
             filterButtonLabel
-                .onTapGesture {
-                    _ = MenuPerfSignpost.menuOpen("wardrobe.filter")
-                }
         }
+        .accessibilityIdentifier("wardrobe.filter")
     }
     
     @ViewBuilder

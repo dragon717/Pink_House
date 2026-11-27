@@ -113,7 +113,7 @@ final class WardrobeStorageInventoryTests: XCTestCase {
         XCTAssertTrue(Set(home.ids).isDisjoint(with: cabinets.compactMap { $0.clothing?.id }))
         XCTAssertEqual(Set(home.ids + cabinets.compactMap { $0.clothing?.id }), Set(items.map(\.id)))
     }
-    func testCabinetsIntersectHomepageTagAndShopFiltersAndRestoreAll() {
+    func testCabinetFiltersIntersectTagAndShopAndRestoreAll() {
         let pinkHouse = Brand(name: "PINK HOUSE")
         let other = Brand(name: "Other")
         let favorite = Tag(name: "心动")

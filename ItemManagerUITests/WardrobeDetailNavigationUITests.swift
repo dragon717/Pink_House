@@ -16,6 +16,58 @@ final class WardrobeDetailNavigationUITests: XCTestCase {
         XCTAssertTrue(app.navigationBars["我的收纳柜"].exists)
     }
 
+    func testWardrobeAndCabinetFiltersKeepIndependentSelections() throws {
+        let app = try launchWardrobe(fullPaymentFixture: true)
+        let ownedDress = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "性能压测裙装 #2")).firstMatch
+        let fullPaymentDress = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "性能压测裙装 #5")).firstMatch
+        XCTAssertTrue(ownedDress.waitForExistence(timeout: 5))
+        XCTAssertTrue(fullPaymentDress.exists)
+        app.buttons["wardrobe.filter"].tap()
+        try tapFilterMenuItem("状态", in: app)
+        try tapFilterMenuItem("已售出", in: app)
+
+        let wardrobeFiltered = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == NO"), object: ownedDress)
+        XCTAssertEqual(XCTWaiter.wait(for: [wardrobeFiltered], timeout: 8), .completed)
+
+        let open = app.buttons["storage.open.handle"]
+        let accessories = app.buttons["storage.category.accessories"]
+        open.tap()
+        XCTAssertTrue(accessories.waitForExistence(timeout: 5))
+        XCTAssertTrue(accessories.label.contains("1件"), accessories.label)
+        accessories.tap()
+        let item = app.buttons["性能压测裙装 #4"]
+        XCTAssertTrue(item.waitForExistence(timeout: 8))
+
+        app.buttons["storage.filter"].tap()
+        try tapFilterMenuItem("状态", in: app)
+        try tapFilterMenuItem("全款预约", in: app)
+        XCTAssertTrue(app.staticTexts["没有找到这件收藏"].waitForExistence(timeout: 5))
+        XCTAssertFalse(item.exists)
+        app.navigationBars["我的收纳柜"].buttons["BackButton"].tap()
+        XCTAssertTrue(open.waitForExistence(timeout: 5))
+        XCTAssertFalse(ownedDress.exists)
+        XCTAssertFalse(fullPaymentDress.exists)
+
+        open.tap()
+        XCTAssertTrue(accessories.waitForExistence(timeout: 5))
+        XCTAssertTrue(accessories.label.contains("0件"), accessories.label)
+        try tapFilterMenuItem("筛选", in: app)
+        try tapFilterMenuItem("清除筛选", in: app)
+        XCTAssertTrue(accessories.label.contains("1件"), accessories.label)
+        accessories.tap()
+        XCTAssertTrue(item.waitForExistence(timeout: 8))
+        app.navigationBars["我的收纳柜"].buttons["BackButton"].tap()
+        XCTAssertTrue(open.waitForExistence(timeout: 5))
+        XCTAssertFalse(ownedDress.exists)
+    }
+
+    private func tapFilterMenuItem(_ title: String, in app: XCUIApplication) throws {
+        let items = app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", title))
+        XCTAssertTrue(items.firstMatch.waitForExistence(timeout: 5), app.debugDescription)
+        let item = try XCTUnwrap(items.allElementsBoundByIndex.first(where: \.isHittable), app.debugDescription)
+        item.tap()
+    }
+
     func testReturnToDepositPlanAndReopenSameDress() throws {
         let app = try launchWardrobe()
         app.tabBars.buttons["心愿尾款"].tap()

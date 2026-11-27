@@ -145,7 +145,7 @@ final class WardrobeStorageThemeTests: XCTestCase {
             manager.backgroundImage = imageBackground ? wallpaper : nil
             manager.backgroundOpacity = 0.8
             let root = NavigationStack {
-                WardrobeStorageRoomView(destination: WardrobeStorageDestination(.shoes))
+                WardrobeStorageRoomView(destination: WardrobeStorageDestination(.shoes), filterConfig: .constant(.init()))
             }.modelContainer(container).environment(manager).preferredColorScheme(scheme)
             window.overrideUserInterfaceStyle = scheme == .dark ? .dark : .light
             let host = UIHostingController(rootView: root)

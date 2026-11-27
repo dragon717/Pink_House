@@ -917,7 +917,7 @@ struct ClothingDetailView: View {
             
             HStack {
                 Label {
-                    Text((clothing.isFullPaymentReservation ? "全款预约总额" : "合计金额（含邮）").appLocalized)
+                    Text((clothing.isFullPaymentReservation ? "全款预约总额" : "实价").appLocalized)
                 } icon: {
                     Image(systemName: "star.circle.fill")
                 }

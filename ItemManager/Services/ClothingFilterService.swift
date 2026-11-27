@@ -19,15 +19,15 @@ class ClothingFilterService {
     // MARK: - 筛选配置
     
     struct FilterConfig: Hashable {
-        let selectedTagIDs: Set<UUID>
-        let selectedBrandIDs: Set<UUID>
-        let selectedTypes: Set<String>
-        let selectedColors: Set<String>
-        let selectedSizes: Set<String>
-        let selectedLengths: Set<String>
-        let selectedConditions: Set<String>
-        let selectedAccessories: Set<String>
-        let depositStatusFilter: DepositStatusFilter
+        var selectedTagIDs: Set<UUID>
+        var selectedBrandIDs: Set<UUID>
+        var selectedTypes: Set<String>
+        var selectedColors: Set<String>
+        var selectedSizes: Set<String>
+        var selectedLengths: Set<String>
+        var selectedConditions: Set<String>
+        var selectedAccessories: Set<String>
+        var depositStatusFilter: DepositStatusFilter
 
         var isActive: Bool { self != Self() }
 
