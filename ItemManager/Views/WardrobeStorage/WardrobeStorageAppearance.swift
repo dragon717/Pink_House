@@ -48,6 +48,7 @@ nonisolated struct WardrobeStorageRGB: Equatable, Sendable {
 nonisolated struct WardrobeStoragePalette: Equatable, Sendable {
     let isDark: Bool
     let increasedContrast: Bool
+    let usesThemeSkin: Bool
     let scene: WardrobeStorageRGB
     let rear: WardrobeStorageRGB
     let card: WardrobeStorageRGB
@@ -63,6 +64,7 @@ nonisolated struct WardrobeStoragePalette: Equatable, Sendable {
     let gold: WardrobeStorageRGB
 
     var textSurfaces: [WardrobeStorageRGB] { [label, selected] }
+    var themeSkinCardColor: Color? { usesThemeSkin ? card.color : nil }
 
     /// Fallback for standalone art previews without a ThemeManager environment.
     static func resolve(dark: Bool, increasedContrast: Bool = false, accent: WardrobeStorageRGB? = nil) -> Self {
@@ -79,7 +81,7 @@ nonisolated struct WardrobeStoragePalette: Equatable, Sendable {
             .ensuringContrast(on: surfaces, dark: dark, minimum: minimum)
         let readableAccent = (accent ?? WardrobeStorageRGB(hex: dark ? 0xF4A9C5 : 0xAD4061))
             .ensuringContrast(on: surfaces, dark: dark, minimum: minimum)
-        return Self(isDark: dark, increasedContrast: increasedContrast, scene: scene, rear: rear, card: card,
+        return Self(isDark: dark, increasedContrast: increasedContrast, usesThemeSkin: false, scene: scene, rear: rear, card: card,
                     selected: selected, label: label, primary: primary, secondary: secondary, accent: readableAccent,
                     border: WardrobeStorageRGB(hex: dark ? (increasedContrast ? 0xA48A9B : 0x6D5365) : 0xB598A3),
                     iconTop: WardrobeStorageRGB(hex: dark ? 0x463340 : 0xFFFDFB),
@@ -91,7 +93,7 @@ nonisolated struct WardrobeStoragePalette: Equatable, Sendable {
     /// Rendering surfaces are supplied by the app's theme, not a second set of theme swatches.
     static func fromUnified(dark: Bool, increasedContrast: Bool, scene: WardrobeStorageRGB,
                             surface: WardrobeStorageRGB, primary: WardrobeStorageRGB,
-                            secondary: WardrobeStorageRGB, accent: WardrobeStorageRGB) -> Self {
+                            secondary: WardrobeStorageRGB, accent: WardrobeStorageRGB, usesThemeSkin: Bool = false) -> Self {
         let minimum = increasedContrast ? 9.0 : 7.0
         let lightText = surface.luminance < 0.18
         let endpoint = WardrobeStorageRGB(hex: lightText ? 0xFFFFFF : 0x000000)
@@ -104,7 +106,7 @@ nonisolated struct WardrobeStoragePalette: Equatable, Sendable {
         let readablePrimary = primary.ensuringContrast(on: plates, dark: lightText, minimum: minimum)
         let readableSecondary = secondary.ensuringContrast(on: plates, dark: lightText, minimum: minimum)
         let readableAccent = accent.ensuringContrast(on: plates, dark: lightText, minimum: minimum)
-        return Self(isDark: dark, increasedContrast: increasedContrast, scene: scene, rear: surface, card: surface,
+        return Self(isDark: dark, increasedContrast: increasedContrast, usesThemeSkin: usesThemeSkin, scene: scene, rear: surface, card: surface,
                     selected: selected, label: label, primary: readablePrimary, secondary: readableSecondary,
                     accent: readableAccent, border: readableSecondary,
                     iconTop: label.mixed(with: readableAccent, fraction: 0.16), iconBottom: label,
@@ -132,19 +134,37 @@ extension EnvironmentValues {
 }
 
 extension WardrobeStoragePalette {
-    @MainActor static func themed(_ manager: ThemeManager, scheme: ColorScheme, contrast: ColorSchemeContrast) -> Self {
-        let surfaceColor = manager.cardSurfaceColor(for: scheme)
-        let unified = manager.getPaletteForContainer(containerBackground: .solid(color: surfaceColor), colorScheme: scheme)
-        let surfaceRGBA = surfaceColor.rgba
-        let sceneRGBA = manager.backgroundColor.rgba
-        let surface = surfaceRGBA.map { WardrobeStorageRGB($0.r, $0.g, $0.b) }
+    @MainActor static func themed(_ manager: ThemeManager, skin: ThemeSkinProduct?, scheme: ColorScheme, contrast: ColorSchemeContrast) -> Self {
+        let skinColors: (surface: ThemeSkinColorToken, text: ThemeSkinColorToken, accent: ThemeSkinColorToken)?
+        switch skin?.assetNamespace {
+        case SkyConcertThemeSkin.namespace:
+            skinColors = (SkyConcertThemeSkin.wardrobeSurfaceToken, SkyConcertThemeSkin.textToken, SkyConcertThemeSkin.softGoldToken)
+        case SwanDreamThemeSkin.namespace:
+            skinColors = (SwanDreamThemeSkin.wardrobeSurfaceToken, SwanDreamThemeSkin.textToken, SwanDreamThemeSkin.moonGoldToken)
+        default:
+            skinColors = nil
+        }
+
+        let surfaceColor = skinColors?.surface.resolved(for: scheme) ?? manager.cardSurfaceColor(for: scheme)
+        let surface = surfaceColor.rgba.map { WardrobeStorageRGB($0.r, $0.g, $0.b) }
             ?? WardrobeStorageRGB(hex: scheme == .dark ? 0x202020 : 0xFFFFFF)
         func textRGB(_ color: Color) -> WardrobeStorageRGB {
             guard let rgba = color.rgba else { return surface.luminance < 0.18 ? .init(hex: 0xFFFFFF) : .init(hex: 0x000000) }
             return surface.mixed(with: WardrobeStorageRGB(rgba.r, rgba.g, rgba.b), fraction: rgba.a)
         }
+
+        // 壁纸启用后，收纳柜的实色底板和文字也要从同一主题取色。
+        if let skinColors {
+            let text = skinColors.text.resolved(for: scheme)
+            return fromUnified(dark: scheme == .dark, increasedContrast: contrast == .increased,
+                               scene: surface, surface: surface, primary: textRGB(text),
+                               secondary: textRGB(text.opacity(0.8)),
+                               accent: textRGB(skinColors.accent.resolved(for: scheme)), usesThemeSkin: true)
+        }
+
+        let unified = manager.getPaletteForContainer(containerBackground: .solid(color: surfaceColor), colorScheme: scheme)
         return fromUnified(dark: scheme == .dark, increasedContrast: contrast == .increased,
-                           scene: sceneRGBA.map { WardrobeStorageRGB($0.r, $0.g, $0.b) } ?? surface,
+                           scene: manager.backgroundColor.rgba.map { WardrobeStorageRGB($0.r, $0.g, $0.b) } ?? surface,
                            surface: surface, primary: textRGB(unified.primary), secondary: textRGB(unified.secondary),
                            accent: textRGB(unified.accent))
     }
@@ -153,15 +173,21 @@ extension WardrobeStoragePalette {
 private struct WardrobeStorageAppearanceModifier: ViewModifier {
     @Environment(ThemeManager.self) private var manager
     @Environment(\.colorScheme) private var scheme
-    @Environment(\.colorSchemeContrast) private var contrast
+    let palette: WardrobeStoragePalette
+
     func body(content: Content) -> some View {
-        let palette = WardrobeStoragePalette.themed(manager, scheme: scheme, contrast: contrast)
-        let unified = manager.getPaletteForContainer(containerBackground: .solid(color: manager.cardSurfaceColor(for: scheme)), colorScheme: scheme)
+        let unified = palette.usesThemeSkin
+            ? AdaptivePaletteV2(primary: palette.primary.color, secondary: palette.secondary.color,
+                                tertiary: palette.secondary.color, accent: palette.accent.color,
+                                disabled: palette.secondary.color.opacity(0.30), divider: palette.border.color.opacity(0.20))
+            : manager.getPaletteForContainer(containerBackground: .solid(color: manager.cardSurfaceColor(for: scheme)), colorScheme: scheme)
         content.environment(\.containerPalette, unified)
             .environment(\.wardrobeStoragePalette, palette)
             .foregroundStyle(palette.primary.color).tint(palette.accent.color)
     }
 }
 extension View {
-    func wardrobeStorageAppearance() -> some View { modifier(WardrobeStorageAppearanceModifier()) }
+    func wardrobeStorageAppearance(_ palette: WardrobeStoragePalette) -> some View {
+        modifier(WardrobeStorageAppearanceModifier(palette: palette))
+    }
 }

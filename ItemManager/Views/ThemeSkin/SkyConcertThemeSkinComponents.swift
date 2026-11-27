@@ -36,6 +36,7 @@ enum SkyConcertThemeSkin {
     static let softGoldToken = ThemeSkinColorToken(light: softGold, dark: Color(hex: "F4D798"))
     static let creamTopToken = ThemeSkinColorToken(light: creamTop, dark: Color(hex: "F7F1FF"))
     static let cloudBlueDeepToken = ThemeSkinColorToken(light: cloudBlueDeep, dark: Color(hex: "D7ECFF"))
+    static let wardrobeSurfaceToken = ThemeSkinColorToken(light: cloudBlue, dark: Color(hex: "1B3141"))
 
     static func isSkyConcert(_ descriptor: ThemeSkinDescriptor?) -> Bool {
         descriptor?.assetNamespace == namespace
@@ -321,6 +322,7 @@ enum SwanDreamThemeSkin {
     static let moonCreamToken = ThemeSkinColorToken(light: moonCream, dark: Color(hex: "FFF0C8"))
     static let moonGoldToken = ThemeSkinColorToken(light: moonGold, dark: Color(hex: "F6D990"))
     static let roseLineToken = ThemeSkinColorToken(light: roseLine, dark: Color(hex: "EEC6D2"))
+    static let wardrobeSurfaceToken = ThemeSkinColorToken(light: moonLavender, dark: Color(hex: "2A2038"))
 
     static func isSwanDream(_ descriptor: ThemeSkinDescriptor?) -> Bool {
         descriptor?.assetNamespace == namespace

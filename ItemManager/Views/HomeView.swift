@@ -1363,7 +1363,9 @@ struct HomeView: View {
     @ViewBuilder
     private var storageEdgeGesture: some View {
         if selectedTab == .wardrobe && !isInWardrobeEditMode && !isSearchActive {
-            let palette = WardrobeStoragePalette.themed(themeManager, scheme: colorScheme, contrast: colorSchemeContrast)
+            let palette = WardrobeStoragePalette.themed(
+                themeManager, skin: themeSkinManager.activeProduct, scheme: colorScheme, contrast: colorSchemeContrast
+            )
             ZStack(alignment: .trailing) {
                 Color.clear
                     .frame(width: 32).frame(maxHeight: .infinity)

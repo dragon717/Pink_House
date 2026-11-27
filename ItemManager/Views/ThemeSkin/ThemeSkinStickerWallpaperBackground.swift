@@ -255,9 +255,9 @@ struct ThemeSkinStickerWallpaperBackground: View {
         if colorScheme == .dark {
             switch product.assetNamespace {
             case SwanDreamThemeSkin.namespace:
-                return [Color(hex: "191523"), Color(hex: "2A2038"), Color(hex: "21182E")]
+                return [Color(hex: "191523"), SwanDreamThemeSkin.wardrobeSurfaceToken.dark, Color(hex: "21182E")]
             case SkyConcertThemeSkin.namespace:
-                return [Color(hex: "111D2A"), Color(hex: "1B3141"), Color(hex: "221A2C")]
+                return [Color(hex: "111D2A"), SkyConcertThemeSkin.wardrobeSurfaceToken.dark, Color(hex: "221A2C")]
             default:
                 return [Color(hex: "211923"), Color(hex: "181722")]
             }

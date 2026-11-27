@@ -4,6 +4,7 @@ struct CardBackgroundView: View {
     @Environment(ThemeManager.self) private var themeManager
     @Environment(\.colorScheme) private var colorScheme
     var cornerRadius: CGFloat = 16
+    var surfaceColor: Color? = nil
 
     var body: some View {
         Group {
@@ -61,7 +62,7 @@ struct CardBackgroundView: View {
     
     /// 魔法配色下的卡片背景色 - 基于用户设置的背景色动态计算
     private var magicCardBackgroundColor: Color {
-        themeManager.cardSurfaceColor(for: colorScheme)
+        surfaceColor ?? themeManager.cardSurfaceColor(for: colorScheme)
     }
     private var glassFallbackColor: Color {
         #if DEBUG
@@ -94,15 +95,16 @@ struct CardBackgroundView: View {
     }
     
     private var micaBorderColors: [Color] {
+        let tint = surfaceColor ?? themeManager.cardTintColor
         #if DEBUG
         return [
-            themeManager.cardTintColor.opacity(colorScheme == .dark ? themeManager.dbg_mica_border_dark_start : themeManager.dbg_mica_border_light_start),
-            themeManager.cardTintColor.opacity(colorScheme == .dark ? themeManager.dbg_mica_border_dark_end : themeManager.dbg_mica_border_light_end)
+            tint.opacity(colorScheme == .dark ? themeManager.dbg_mica_border_dark_start : themeManager.dbg_mica_border_light_start),
+            tint.opacity(colorScheme == .dark ? themeManager.dbg_mica_border_dark_end : themeManager.dbg_mica_border_light_end)
         ]
         #else
         return [
-            themeManager.cardTintColor.opacity(colorScheme == .dark ? 0.3 : 0.5),
-            themeManager.cardTintColor.opacity(colorScheme == .dark ? 0.05 : 0.1)
+            tint.opacity(colorScheme == .dark ? 0.3 : 0.5),
+            tint.opacity(colorScheme == .dark ? 0.05 : 0.1)
         ]
         #endif
     }

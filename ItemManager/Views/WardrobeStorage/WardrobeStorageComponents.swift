@@ -13,7 +13,7 @@ struct WardrobeStorageRearPlane: View {
     @Environment(\.wardrobeStoragePalette) private var palette
 
     var body: some View {
-        CardBackgroundView(cornerRadius: 26)
+        CardBackgroundView(cornerRadius: 26, surfaceColor: palette.themeSkinCardColor)
             .overlay {
                 RoundedRectangle(cornerRadius: 26)
                     .strokeBorder(palette.border.color.opacity(palette.increasedContrast ? 0.8 : 0.35), lineWidth: 1)

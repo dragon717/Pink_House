@@ -9,6 +9,7 @@ struct WardrobeStorageDrawer: View {
     @Query(sort: \Clothing.createdAt, order: .reverse) private var clothings: [Clothing]
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(ThemeManager.self) private var themeManager
+    @ObservedObject private var themeSkinManager = ThemeSkinManager.shared
     @Environment(\.colorSchemeContrast) private var contrast
     @Environment(\.colorScheme) private var colorScheme
     @State private var dragOffset: CGFloat = 0
@@ -29,10 +30,11 @@ struct WardrobeStorageDrawer: View {
     }
 
     private var palette: WardrobeStoragePalette {
-        .themed(themeManager, scheme: colorScheme, contrast: contrast)
+        .themed(themeManager, skin: themeSkinManager.activeProduct, scheme: colorScheme, contrast: contrast)
     }
 
     var body: some View {
+        let palette = self.palette
         let inventory = WardrobeStorageInventory.entries(clothings: visibleClothings, customCabinets: storageSettings.cabinets)
         GeometryReader { geometry in
             let width = min(330, geometry.size.width * 0.80)
@@ -130,7 +132,7 @@ struct WardrobeStorageDrawer: View {
                 }
                 .frame(width: width)
                 .frame(maxHeight: .infinity)
-                .background { CardBackgroundView(cornerRadius: 30) }
+                .background { CardBackgroundView(cornerRadius: 30, surfaceColor: palette.themeSkinCardColor) }
                 .background { LiquidBackground(themeSkinWallpaperContext: .wardrobe) }
                 .overlay(alignment: .leading) {
                     Rectangle().fill(palette.accent.color.opacity(0.15)).frame(width: 1)
@@ -154,7 +156,7 @@ struct WardrobeStorageDrawer: View {
                 .transition(.move(edge: .trailing).combined(with: .opacity))
             }
         }
-        .wardrobeStorageAppearance()
+        .wardrobeStorageAppearance(palette)
         .accessibilityAddTraits(.isModal)
         .accessibilityAction(.escape, onClose)
         .accessibilityIdentifier("storage.drawer")

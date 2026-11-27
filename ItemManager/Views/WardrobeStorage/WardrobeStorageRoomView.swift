@@ -7,6 +7,7 @@ struct WardrobeStorageRoomView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.colorScheme) private var colorScheme
     @Environment(ThemeManager.self) private var themeManager
+    @ObservedObject private var themeSkinManager = ThemeSkinManager.shared
     @Environment(\.colorSchemeContrast) private var contrast
     @Binding var filterConfig: ClothingFilterService.FilterConfig
     let filterOptions: ClothingFilterOptions
@@ -56,10 +57,11 @@ struct WardrobeStorageRoomView: View {
     }
 
     private var palette: WardrobeStoragePalette {
-        .themed(themeManager, scheme: colorScheme, contrast: contrast)
+        .themed(themeManager, skin: themeSkinManager.activeProduct, scheme: colorScheme, contrast: contrast)
     }
 
     var body: some View {
+        let palette = self.palette
         let inventory = WardrobeStorageInventory.entries(clothings: visibleClothings, cutouts: cutouts, customCabinets: storageSettings.cabinets)
         let collection = inventory.filter { $0.storageID == destination.id }
         let query = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -97,7 +99,7 @@ struct WardrobeStorageRoomView: View {
                                 emptyCollection
                             } else {
                                 WardrobeStorageGrid(entries: displayed, width: width, showPrice: showPrice, onSelect: select)
-                                    .background { CardBackgroundView(cornerRadius: 20) }
+                                    .background { CardBackgroundView(cornerRadius: 20, surfaceColor: palette.themeSkinCardColor) }
                             }
                         }
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -209,7 +211,7 @@ struct WardrobeStorageRoomView: View {
         }
         .sensoryFeedback(.selection, trigger: category)
         .accessibilityIdentifier("storage.room")
-        .wardrobeStorageAppearance()
+        .wardrobeStorageAppearance(palette)
     }
 
     private func preparationSources(_ inventory: [WardrobeStorageEntry]) -> [WardrobeStorageImageSource] {

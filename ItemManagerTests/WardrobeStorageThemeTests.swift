@@ -52,7 +52,7 @@ final class WardrobeStorageThemeTests: XCTestCase {
             for preset in CustomColorPresets.all {
                 configure(manager, preset: preset)
                 for scheme in [ColorScheme.light, .dark] {
-                    let palette = WardrobeStoragePalette.themed(manager, scheme: scheme, contrast: .standard)
+                    let palette = WardrobeStoragePalette.themed(manager, skin: nil, scheme: scheme, contrast: .standard)
                     let card = preset.cardColors(forDarkMode: scheme == .dark).backgroundRGBA
                     assertRGB(palette.card, WardrobeStorageRGB(card.r, card.g, card.b))
                     let source = manager.getPaletteForContainer(containerBackground: .solid(color: manager.cardSurfaceColor(for: scheme)), colorScheme: scheme)
@@ -74,17 +74,43 @@ final class WardrobeStorageThemeTests: XCTestCase {
             manager.colorSchemeMode = .magic
             manager.backgroundColorHex = "#165C45"
             manager.cardTintColorHex = "#0099CC"
-            let green = WardrobeStoragePalette.themed(manager, scheme: .dark, contrast: .standard)
+            let green = WardrobeStoragePalette.themed(manager, skin: nil, scheme: .dark, contrast: .standard)
             assertRGB(green.scene, WardrobeStorageRGB(hex: 0x165C45))
             XCTAssertEqual(green.card, green.scene)
             manager.backgroundColorHex = "#182953"
             manager.cardTintColorHex = "#EC8C2D"
-            let blue = WardrobeStoragePalette.themed(manager, scheme: .dark, contrast: .standard)
+            let blue = WardrobeStoragePalette.themed(manager, skin: nil, scheme: .dark, contrast: .standard)
             assertRGB(blue.scene, WardrobeStorageRGB(hex: 0x182953))
             XCTAssertNotEqual(green.card, blue.card)
             XCTAssertNotEqual(green.accent, blue.accent)
             let lightCard = try XCTUnwrap(manager.cardSurfaceColor(for: .light).rgba)
             XCTAssertEqual(lightCard.a, 0.95, accuracy: 0.001)
+        }
+    }
+
+    func testThemeSkinOverridesPinkReadingPlatesAndIconsInBothSchemes() {
+        withTheme { manager in
+            configure(manager, preset: CustomColorPresets.monicaPink)
+            for scheme in [ColorScheme.light, .dark] {
+                let fallback = WardrobeStoragePalette.themed(manager, skin: nil, scheme: scheme, contrast: .standard)
+                XCTAssertNil(fallback.themeSkinCardColor)
+                let sky = WardrobeStoragePalette.themed(manager, skin: .skyConcert, scheme: scheme, contrast: .standard)
+                let swan = WardrobeStoragePalette.themed(manager, skin: .swanDream, scheme: scheme, contrast: .standard)
+                assertRGB(sky.card, WardrobeStorageRGB(hex: scheme == .dark ? 0x1B3141 : 0xDCEFFF))
+                assertRGB(swan.card, WardrobeStorageRGB(hex: scheme == .dark ? 0x2A2038 : 0xF1E8FF))
+                for palette in [sky, swan] {
+                    XCTAssertNotNil(palette.themeSkinCardColor)
+                    XCTAssertNotEqual(palette.label, fallback.label)
+                    XCTAssertNotEqual(palette.iconFill, fallback.iconFill)
+                    for text in [palette.primary, palette.secondary, palette.accent] {
+                        for surface in palette.textSurfaces {
+                            XCTAssertGreaterThanOrEqual(text.contrast(against: surface), 6.99)
+                        }
+                    }
+                }
+                XCTAssertNotEqual(sky.selected, swan.selected)
+                XCTAssertEqual(fallback, WardrobeStoragePalette.themed(manager, skin: nil, scheme: scheme, contrast: .standard))
+            }
         }
     }
 
@@ -108,12 +134,17 @@ final class WardrobeStorageThemeTests: XCTestCase {
     /// Exercise the full room with a synthetic wallpaper, never insert example inventory.
     func testRenderUnifiedThemesAndWallpaperInEmptyRoom() async throws {
         let defaults = UserDefaults.standard
+        let skins = ThemeSkinManager.shared
+        let skinKeys = ["theme_skin.owned", "theme_skin.active_selection"]
+        let skinValues = skinKeys.map { defaults.object(forKey: $0) }
         let before = defaults.dictionaryRepresentation().filter { $0.key.hasPrefix("theme_") || $0.key == "pet_chat_skin_theme" }
         defer {
             let keys = Set(before.keys).union(defaults.dictionaryRepresentation().keys.filter { $0.hasPrefix("theme_") || $0 == "pet_chat_skin_theme" })
             for key in keys {
                 if let value = before[key] { defaults.set(value, forKey: key) } else { defaults.removeObject(forKey: key) }
             }
+            for (key, value) in zip(skinKeys, skinValues) { defaults.set(value, forKey: key) }
+            skins.reloadFromDisk(applyBackgroundHarmony: false)
         }
         let manager = ThemeManager()
         let configuration = ModelConfiguration(isStoredInMemoryOnly: true, cloudKitDatabase: .none)
@@ -131,11 +162,22 @@ final class WardrobeStorageThemeTests: XCTestCase {
             UIColor(red: 0.58, green: 0.80, blue: 0.67, alpha: 1).setFill()
             for y in stride(from: 0, to: 850, by: 120) { context.fill(CGRect(x: 0, y: y, width: 390, height: 60)) }
         }
-        let cases: [(String, String, ColorScheme, Bool)] = [
-            ("preset-blue-light", "cinderella", .light, false), ("preset-green-dark", "matcha", .dark, false),
-            ("wallpaper-light", "cinderella", .light, true), ("wallpaper-dark", "cinderella", .dark, true)
+        let cases: [(String, String, ColorScheme, Bool, ThemeSkinProduct?, Bool)] = [
+            ("preset-blue-light", "cinderella", .light, false, nil, false),
+            ("preset-green-dark", "matcha", .dark, false, nil, false),
+            ("wallpaper-light", "cinderella", .light, true, nil, false),
+            ("wallpaper-dark", "cinderella", .dark, true, nil, false),
+            ("storage-sky-room", "monica_pink", .light, false, .skyConcert, false),
+            ("storage-sky-drawer", "monica_pink", .light, false, .skyConcert, true),
+            ("storage-swan-room", "monica_pink", .light, false, .swanDream, false),
+            ("storage-swan-drawer", "monica_pink", .light, false, .swanDream, true)
         ]
-        for (name, presetID, scheme, imageBackground) in cases {
+        for (name, presetID, scheme, imageBackground, skin, showDrawer) in cases {
+            let owned = skin.map { [OwnedThemeSkin(id: $0.themeId, purchasedAt: .distantPast, paidPrice: 0)] } ?? []
+            let active = skin.map { ActiveThemeSkinSelection(activeThemeId: $0.themeId, enabledSlots: Set($0.defaultEnabledSlots)) } ?? .inactive
+            defaults.set(try JSONEncoder().encode(owned), forKey: skinKeys[0])
+            defaults.set(try JSONEncoder().encode(active), forKey: skinKeys[1])
+            skins.reloadFromDisk(applyBackgroundHarmony: false)
             configure(manager, preset: try XCTUnwrap(CustomColorPresets.all.first { $0.id == presetID }))
             manager.backgroundColorHex = imageBackground ? "#182953" : "#E4EEE9"
             manager.cardStyle = imageBackground ? .fullyTransparent : .tinted
@@ -145,7 +187,11 @@ final class WardrobeStorageThemeTests: XCTestCase {
             manager.backgroundImage = imageBackground ? wallpaper : nil
             manager.backgroundOpacity = 0.8
             let root = NavigationStack {
-                WardrobeStorageRoomView(destination: WardrobeStorageDestination(.shoes), filterConfig: .constant(.init()))
+                if showDrawer {
+                    WardrobeStorageDrawer(filterConfig: .constant(.init()), filterOptions: .init(), onClose: {}, onSelect: { _ in })
+                } else {
+                    WardrobeStorageRoomView(destination: WardrobeStorageDestination(.shoes), filterConfig: .constant(.init()))
+                }
             }.modelContainer(container).environment(manager).preferredColorScheme(scheme)
             window.overrideUserInterfaceStyle = scheme == .dark ? .dark : .light
             let host = UIHostingController(rootView: root)
