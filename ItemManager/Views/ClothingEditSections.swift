@@ -41,7 +41,7 @@ enum CommaSeparatedTokens {
             }
             return join(tokens + [token])
         }
-        return tokens.first == token ? "" : token
+        return text == token ? "" : token
     }
 
     /// 行内展示：常用项顺序固定（点选只改颜色不挪位）；不在常用里的已选值追加在末尾
@@ -211,6 +211,7 @@ struct ClothingBasicInfoView: View {
     
     @Query private var brands: [Brand]
     @Query(filter: #Predicate<Clothing> { $0.deletedAt == nil }) private var allClothings: [Clothing]
+    @AppStorage(WardrobeAccessorySuggestions.storageKey) private var accessorySuggestions = WardrobeAccessorySuggestions()
     @ObservedObject private var visibilityManager = FieldVisibilityManager.shared
     @ObservedObject private var networkManager = NetworkSettingsManager.shared
     
@@ -314,7 +315,6 @@ struct ClothingBasicInfoView: View {
                 text: binding(for: field).wrappedValue,
                 textBinding: binding(for: field),
                 preferred: userTags(for: field),
-                allowsMultiple: fieldAllowsMultiple(field),
                 sizeChartImagePath: field == .sizes ? $sizeChartImagePath : nil,
                 deleteChartFileImmediately: deleteChartFileImmediately,
                 onMore: { openSelection(for: field) }
@@ -326,15 +326,6 @@ struct ClothingBasicInfoView: View {
     private func openSelection(for field: ClothingField) {
         // sheet(item:) 只靠非 nil 打开，避免 isPresented 抢跑导致白 sheet
         activeSelectionField = field
-    }
-
-    private func fieldAllowsMultiple(_ field: ClothingField) -> Bool {
-        switch field {
-        case .types, .colors, .sizes, .accessories:
-            return true
-        case .length, .condition:
-            return false
-        }
     }
 
     private func binding(for field: ClothingField) -> Binding<String> {
@@ -353,28 +344,13 @@ struct ClothingBasicInfoView: View {
         var ordered: [String] = []
         var seen = Set<String>()
         for item in allClothings {
-            for token in tokens(on: item, field: field) where seen.insert(token).inserted {
+            let options = WardrobeFieldOptions.options(for: field, in: item, suggestions: accessorySuggestions)
+            for token in options where seen.insert(token).inserted {
                 ordered.append(token)
                 if ordered.count >= 10 { return ordered }
             }
         }
         return ordered
-    }
-
-    private func tokens(on item: Clothing, field: ClothingField) -> [String] {
-        switch field {
-        case .types: return CommaSeparatedTokens.parse(item.types)
-        case .colors: return CommaSeparatedTokens.parse(item.colors)
-        case .sizes: return CommaSeparatedTokens.parse(item.sizes)
-        case .length: return item.length.isEmpty ? [] : [item.length]
-        case .condition: return [item.physicalCondition]
-        case .accessories:
-            var result = CommaSeparatedTokens.parse(item.accessories)
-            if item.types.contains("小物"), !item.name.isEmpty {
-                result.append(item.name)
-            }
-            return result
-        }
     }
 }
 
@@ -384,7 +360,6 @@ private struct InlineToggleTagsRow: View, Equatable {
     let text: String
     @Binding var textBinding: String
     let preferred: [String]
-    let allowsMultiple: Bool
     var sizeChartImagePath: Binding<String?>?
     var deleteChartFileImmediately: Bool = true
     let onMore: () -> Void
@@ -393,13 +368,12 @@ private struct InlineToggleTagsRow: View, Equatable {
     static func == (lhs: InlineToggleTagsRow, rhs: InlineToggleTagsRow) -> Bool {
         lhs.field == rhs.field
             && lhs.text == rhs.text
-            && lhs.allowsMultiple == rhs.allowsMultiple
             && lhs.preferred == rhs.preferred
             && lhs.sizeChartImagePath?.wrappedValue == rhs.sizeChartImagePath?.wrappedValue
     }
 
     var body: some View {
-        let selected = CommaSeparatedTokens.parse(text)
+        let selected = field.storedOptions(in: text)
         let selectedSet = Set(selected)
         let tags = CommaSeparatedTokens.inlineTags(selected: selected, preferred: preferred, maxCount: 10)
         let accent = themeManager.accentTextColor
@@ -432,7 +406,7 @@ private struct InlineToggleTagsRow: View, Equatable {
                             textBinding = CommaSeparatedTokens.toggle(
                                 token,
                                 in: textBinding,
-                                allowsMultiple: allowsMultiple
+                                allowsMultiple: field.allowsMultipleOptions
                             )
                         }
                     } label: {
@@ -477,6 +451,7 @@ private struct InlineToggleTagsRow: View, Equatable {
                     )
                 }
                 .buttonStyle(.plain)
+                .accessibilityIdentifier("wardrobe.field.more.\(field.rawValue)")
             }
         }
     }

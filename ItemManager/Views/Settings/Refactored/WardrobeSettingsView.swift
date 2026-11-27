@@ -244,10 +244,10 @@ struct FieldSortSettingsView: View {
         List {
             Section(header: Text("属性字段管理 (长按可排序)")) {
                 ForEach(visibilityManager.fieldOrder, id: \.self) { field in
-                    let config = getFieldConfig(field)
+                    let config = field.managementConfiguration
                     HStack {
-                        NavigationLink(destination: FieldManagementView(title: config.title, keyPath: config.keyPath, isCommaSeparated: config.isCommaSeparated)) {
-                            Label(config.label, systemImage: config.systemImage)
+                        NavigationLink(destination: FieldManagementView(field: field)) {
+                            Label(config.label.appLocalized, systemImage: config.systemImage)
                         }
                         
                         Spacer()
@@ -272,22 +272,5 @@ struct FieldSortSettingsView: View {
         }
         .scrollContentBackground(.hidden)
         .background(LiquidBackground())
-    }
-    
-    private func getFieldConfig(_ field: ClothingField) -> (title: String, label: String, systemImage: String, keyPath: ReferenceWritableKeyPath<Clothing, String>, isCommaSeparated: Bool) {
-        switch field {
-        case .types:
-            return ("类型管理", "类型 (Types)", "tshirt", \.types, true)
-        case .colors:
-            return ("颜色管理", "颜色 (Colors)", "paintpalette", \.colors, true)
-        case .sizes:
-            return ("尺码管理", "尺码 (Sizes)", "ruler", \.sizes, true)
-        case .length:
-            return ("衣长管理", "衣长 (Length)", "arrow.up.and.down", \.length, false)
-        case .condition:
-            return ("状况管理", "状况 (Condition)", "star", \.physicalCondition, false)
-        case .accessories:
-            return ("小物管理", "小物 (Accessories)", "bag", \.accessories, true)
-        }
     }
 }

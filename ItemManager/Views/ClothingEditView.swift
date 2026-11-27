@@ -1094,8 +1094,6 @@ struct ClothingEditView: View {
     @Environment(ThemeManager.self) private var themeManager
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.scenePhase) private var scenePhase
-    // 统一使用 deletedAt == nil 作为未删除的判断条件，与其他视图保持一致
-    @Query(filter: #Predicate<Clothing> { $0.deletedAt == nil }) private var allClothings: [Clothing]
     @ObservedObject private var visibilityManager = FieldVisibilityManager.shared
     @ObservedObject private var draftManager = ClothingEditDraftManager.shared
 
@@ -1614,12 +1612,9 @@ struct ClothingEditView: View {
             TagSelectionView(selectedTags: modelBinding(\.selectedTags))
         }
         .sheet(item: $activeSelectionField) { field in
-            SimpleStringSelectionView(
-                title: "选择%@".appLocalized(field.displayName),
-                options: getAllOptions(for: field),
-                allowMultiple: isMultiSelect(field),
-                selection: binding(for: field)
-            )
+            SimpleStringSelectionView(field: field, selection: binding(for: field)) {
+                activeSelectionField = nil
+            }
         }
         .onAppear {
             DraftReliabilitySignpost.editorInit(isEditing: isEditing, continueFromDraft: continueFromDraft, sessionID: editorSessionID)
@@ -2523,42 +2518,6 @@ struct ClothingEditView: View {
 
     private func showToastMessage(_ message: String, type: ToastType) {
         ToastManager.shared.show(message: message, type: type, duration: 2.5)
-    }
-
-    private func getAllOptions(for field: ClothingField) -> [String] {
-        if field == .condition { return ClothingCondition.options }
-        // ponytail: sheet 选项只来自衣橱用户数据 + 当前已选，不灌预设硬编码
-        var options: Set<String> = []
-        for item in allClothings {
-            switch field {
-            case .types:
-                options.formUnion(CommaSeparatedTokens.parse(item.types))
-            case .colors:
-                options.formUnion(CommaSeparatedTokens.parse(item.colors))
-            case .sizes:
-                options.formUnion(CommaSeparatedTokens.parse(item.sizes))
-            case .accessories:
-                options.formUnion(CommaSeparatedTokens.parse(item.accessories))
-                if item.types.contains("小物"), !item.name.isEmpty {
-                    options.insert(item.name)
-                }
-            case .length:
-                if !item.length.isEmpty { options.insert(item.length) }
-            case .condition:
-                options.insert(item.physicalCondition)
-            }
-        }
-        options.formUnion(CommaSeparatedTokens.parse(binding(for: field).wrappedValue))
-        return options.filter { !$0.isEmpty }.sorted()
-    }
-
-    private func isMultiSelect(_ field: ClothingField) -> Bool {
-        switch field {
-        case .types, .colors, .sizes, .accessories:
-            return true
-        default:
-            return false
-        }
     }
 
     private func binding(for field: ClothingField) -> Binding<String> {

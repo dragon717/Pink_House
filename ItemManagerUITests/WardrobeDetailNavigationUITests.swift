@@ -8,6 +8,65 @@ final class WardrobeDetailNavigationUITests: XCTestCase {
         checkReturn(app, to: app.buttons[cards.firstMatch.identifier])
     }
 
+    func testEditAndDeleteOptionsFromGarmentEditor() throws {
+        let app = try launchWardrobe()
+        let card = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "性能压测裙装 #2")).firstMatch
+        XCTAssertTrue(card.waitForExistence(timeout: 8))
+        card.tap()
+        let detail = app.navigationBars["衣橱详情"]
+        XCTAssertTrue(detail.waitForExistence(timeout: 8))
+        detail.buttons["更多"].tap()
+        app.buttons["编辑"].tap()
+        let saveGarment = app.navigationBars["编辑"].buttons["保存"]
+        let editorReady = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == YES AND enabled == YES"), object: saveGarment)
+        XCTAssertEqual(XCTWaiter.wait(for: [editorReady], timeout: 60), .completed, app.debugDescription)
+
+        let options = [("colors", "颜色", "蓝色"), ("sizes", "尺码", "M"),
+                       ("length", "衣长", "常规"), ("accessories", "小物", "蝴蝶结")]
+        for (field, title, option) in options {
+            let more = app.buttons["wardrobe.field.more.\(field)"]
+            let picker = app.navigationBars["选择\(title)"]
+            openFieldPicker(more, picker: picker, in: app)
+            let edit = app.buttons["wardrobe.field.option.rename.\(option)"]
+            XCTAssertTrue(edit.waitForExistence(timeout: 8), app.debugDescription)
+            edit.tap()
+            let rename = app.alerts["重命名"]
+            let name = rename.textFields.firstMatch
+            XCTAssertTrue(name.waitForExistence(timeout: 5))
+            name.typeText("2")
+            let renamed = try XCTUnwrap(name.value as? String)
+            XCTAssertNotEqual(renamed, option)
+            rename.buttons["保存"].tap()
+            let delete = app.buttons["wardrobe.field.option.delete.\(renamed)"]
+            XCTAssertTrue(delete.waitForExistence(timeout: 5), app.debugDescription)
+            XCTAssertFalse(edit.exists)
+            delete.tap()
+            app.alerts["删除"].buttons["删除"].tap()
+            let removed = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == NO"), object: delete)
+            XCTAssertEqual(XCTWaiter.wait(for: [removed], timeout: 5), .completed)
+            picker.buttons["完成"].tap()
+            XCTAssertTrue(picker.waitForNonExistence(timeout: 5), app.debugDescription)
+
+            openFieldPicker(more, picker: picker, in: app)
+            XCTAssertFalse(delete.exists)
+            picker.buttons["取消"].tap()
+            XCTAssertTrue(picker.waitForNonExistence(timeout: 5), app.debugDescription)
+        }
+    }
+
+    private func openFieldPicker(_ more: XCUIElement, picker: XCUIElement, in app: XCUIApplication) {
+        let viewport = app.windows.firstMatch.frame
+        for _ in 0..<6 where !more.isHittable {
+            let scrollBack = more.exists && !more.frame.isEmpty && more.frame.midY < viewport.midY
+            let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: scrollBack ? 0.35 : 0.65))
+            let finish = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: scrollBack ? 0.65 : 0.35))
+            start.press(forDuration: 0.05, thenDragTo: finish)
+        }
+        XCTAssertTrue(more.isHittable, app.debugDescription)
+        more.tap()
+        XCTAssertTrue(picker.waitForExistence(timeout: 5), app.debugDescription)
+    }
+
     func testReturnToCabinetAndReopenSameItem() throws {
         let app = try launchWardrobe()
         app.buttons["storage.open.handle"].tap()
