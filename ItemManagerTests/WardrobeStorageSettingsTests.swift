@@ -21,6 +21,30 @@ final class WardrobeStorageSettingsTests: XCTestCase {
         XCTAssertTrue(WardrobeStorageInventory.entries(clothings: [], customCabinets: settings.cabinets).isEmpty)
     }
 
+    func testDisplayOrderPersistsAndAcceptsNewCabinetsWithoutChangingTagPriority() async throws {
+        let travel = Tag(name: "旅行")
+        let hats = Tag(name: "礼帽")
+        let first = try settings.saveCabinet(name: "旅行柜", icon: .star, tagID: travel.id)
+        let second = try settings.saveCabinet(name: "礼帽柜", icon: .hat, tagID: hats.id)
+        let hat = Clothing(name: "出游礼帽", types: "小物")
+        hat.tags = [travel, hats]
+
+        let order = [first.id, "accessories", second.id, "wardrobe", "bags", "shoes"]
+        settings.setDestinationOrder(order)
+        let restored = WardrobeStorageSettings(defaults: defaults)
+        XCTAssertEqual(restored.destinations.map(\.id), order)
+        XCTAssertEqual(restored.cabinets.map(\.id), [first.customID, second.customID].compactMap { $0 })
+        XCTAssertEqual(WardrobeStorageInventory.entries(clothings: [hat], customCabinets: restored.cabinets).first?.storageID, second.id)
+
+        let new = try restored.saveCabinet(name: "包包收藏", icon: .bags)
+        try restored.deleteCabinet(id: XCTUnwrap(second.customID))
+        XCTAssertEqual(restored.destinations.map(\.id), order.filter { $0 != second.id } + [new.id])
+
+        restored.setDestinationOrder(["shoes", second.id, "shoes", first.id])
+        XCTAssertEqual(WardrobeStorageSettings(defaults: defaults).destinations.map(\.id),
+                       ["shoes", first.id, "accessories", "wardrobe", "bags", new.id])
+    }
+
     func testCustomNameIconAndContentsSurviveReload() throws {
         let destination = try settings.saveCabinet(name: "  礼帽柜  ", icon: .hat)
         let id = try XCTUnwrap(destination.customID)

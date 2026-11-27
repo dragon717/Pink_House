@@ -49,7 +49,8 @@ struct WardrobeStorageRoomView: View {
     private var managesContentsManually: Bool { customCabinet != nil && customCabinet?.tagID == nil }
 
     private var visibleClothings: [Clothing] {
-        let filtered = ClothingFilterService.filter(clothings, config: filterConfig)
+        let filtered = filterConfig.isActive ? ClothingFilterService.filter(clothings, config: filterConfig) : clothings
+        if sortOption == .createdAtDesc { return filtered }
         if sortOption == .brand {
             return ClothingFilterService.sortByBrand(filtered, preferredBrandID: preferredBrandID)
         }
@@ -225,7 +226,7 @@ struct WardrobeStorageRoomView: View {
     private var categoryRail: some View {
         VStack(spacing: 8) {
             ScrollView {
-                VStack(spacing: 8) {
+                LazyVStack(spacing: 8) {
                     ForEach(storageSettings.destinations) { item in
                         Button {
                             if item.id == WardrobeStorageCategory.wardrobe.rawValue { dismiss() }

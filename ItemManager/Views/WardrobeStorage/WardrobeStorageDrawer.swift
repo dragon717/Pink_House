@@ -4,16 +4,13 @@ import SwiftData
 struct WardrobeStorageDrawer: View {
     @Binding var filterConfig: ClothingFilterService.FilterConfig
     let filterOptions: ClothingFilterOptions
-    @AppStorage("UserPreference_SortOption") private var sortOption: SortOption = .createdAtDesc
-    @AppStorage("UserPreference_PreferredBrandID") private var preferredBrandID = ""
-    @Query(sort: \Clothing.createdAt, order: .reverse) private var clothings: [Clothing]
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Query private var clothings: [Clothing]
     @Environment(ThemeManager.self) private var themeManager
     @ObservedObject private var themeSkinManager = ThemeSkinManager.shared
     @Environment(\.colorSchemeContrast) private var contrast
     @Environment(\.colorScheme) private var colorScheme
-    @State private var dragOffset: CGFloat = 0
     @State private var storageSettings = WardrobeStorageSettings.shared
+    @State private var showingSort = false
     @State private var showingCabinetEditor = false
     @State private var editingCabinet: WardrobeStorageCustomCabinet?
     @State private var cabinetToDelete: WardrobeStorageCustomCabinet?
@@ -21,21 +18,15 @@ struct WardrobeStorageDrawer: View {
     let onClose: () -> Void
     let onSelect: (WardrobeStorageDestination) -> Void
 
-    private var visibleClothings: [Clothing] {
-        let filtered = ClothingFilterService.filter(clothings, config: filterConfig)
-        if sortOption == .brand {
-            return ClothingFilterService.sortByBrand(filtered, preferredBrandID: preferredBrandID)
-        }
-        return filtered.sorted(using: sortOption.sortDescriptors)
-    }
-
     private var palette: WardrobeStoragePalette {
         .themed(themeManager, skin: themeSkinManager.activeProduct, scheme: colorScheme, contrast: contrast)
     }
 
     var body: some View {
         let palette = self.palette
-        let inventory = WardrobeStorageInventory.entries(clothings: visibleClothings, customCabinets: storageSettings.cabinets)
+        let filtered = filterConfig.isActive ? ClothingFilterService.filter(clothings, config: filterConfig) : clothings
+        let summaries = WardrobeStorageInventory.summaries(clothings: filtered, customCabinets: storageSettings.cabinets)
+        let destinations = storageSettings.destinations
         GeometryReader { geometry in
             let width = min(330, geometry.size.width * 0.80)
             ZStack(alignment: .trailing) {
@@ -70,18 +61,28 @@ struct WardrobeStorageDrawer: View {
                     }
                     .padding(.horizontal, 20).padding(.top, 22).padding(.bottom, 18)
                     .background(palette.label.color)
+                    Button { showingSort = true } label: {
+                        Label("排序".appLocalized, systemImage: "arrow.up.arrow.down")
+                            .font(.subheadline.weight(.medium))
+                            .frame(minHeight: 44)
+                            .padding(.horizontal, 8)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .foregroundStyle(palette.primary.color)
+                    .frame(maxWidth: .infinity, alignment: .trailing)
+                    .padding(.horizontal, 20)
+                    .accessibilityIdentifier("storage.sort.open")
                     ScrollView {
-                        VStack(spacing: 10) {
-                            ForEach(storageSettings.destinations) { category in
-                                let entries = inventory.filter { $0.storageID == category.id }
-                                let count = entries.reduce(0) { $0 + $1.quantity }
-                                let statusCount = entries.filter { $0.statusLabel != nil }.count
+                        LazyVStack(spacing: 10) {
+                            ForEach(destinations) { category in
+                                let summary = summaries[category.id] ?? .init()
                                 Button { onSelect(category) } label: {
                                     HStack(spacing: 16) {
                                         WardrobeStorageIcon(kind: category.icon, size: 45, imageFile: category.iconImageFile)
                                         VStack(alignment: .leading, spacing: 5) {
                                             Text(category.title.appLocalized).font(.system(size: 17, weight: .medium))
-                                            Text("\(count)" + category.category.unit.appLocalized + (statusCount > 0 ? " · \(statusCount)条状态记录" : ""))
+                                            Text("\(summary.quantity)" + category.category.unit.appLocalized + (summary.statusCount > 0 ? " · \(summary.statusCount)条状态记录" : ""))
                                                 .font(.system(size: 12)).foregroundStyle(palette.secondary.color)
                                         }
                                         Spacer()
@@ -125,6 +126,7 @@ struct WardrobeStorageDrawer: View {
                         }
                         .padding(.horizontal, 18).padding(.bottom, 20)
                     }
+                    .accessibilityIdentifier("storage.drawer.cabinets")
                     Text("收藏生活中的每一份美好".appLocalized)
                         .font(.system(size: 13, weight: .light, design: .serif))
                         .foregroundStyle(palette.secondary.color).padding(12)
@@ -139,32 +141,46 @@ struct WardrobeStorageDrawer: View {
                 }
                 .clipShape(UnevenRoundedRectangle(topLeadingRadius: 30, bottomLeadingRadius: 26))
                 .shadow(color: .black.opacity(0.18), radius: 18, x: -8)
-                .offset(x: dragOffset)
-                .simultaneousGesture(DragGesture(minimumDistance: 18)
-                    .onChanged {
-                        guard abs($0.translation.width) > abs($0.translation.height) * 1.3 else { return }
-                        dragOffset = max(0, $0.translation.width)
-                    }
-                    .onEnded { value in
-                        if abs(value.translation.width) > abs(value.translation.height) * 1.3 &&
-                            (value.translation.width > width * 0.28 || value.predictedEndTranslation.width > width * 0.55) {
-                            onClose()
-                        } else {
-                            withAnimation(reduceMotion ? nil : .snappy(duration: 0.25)) { dragOffset = 0 }
-                        }
-                    })
+                .modifier(WardrobeStorageDrawerDrag(width: width, onClose: onClose))
                 .transition(.move(edge: .trailing).combined(with: .opacity))
             }
         }
         .wardrobeStorageAppearance(palette)
         .accessibilityAddTraits(.isModal)
         .accessibilityAction(.escape, onClose)
-        .accessibilityIdentifier("storage.drawer")
         .modifier(WardrobeStorageDeleteAlert(cabinet: $cabinetToDelete))
+        .sheet(isPresented: $showingSort) {
+            WardrobeStorageSortSheet(destinations: storageSettings.destinations, onSave: storageSettings.setDestinationOrder)
+        }
         .sheet(isPresented: $showingCabinetEditor, onDismiss: {
             if let destination = pendingDestination { pendingDestination = nil; onSelect(destination) }
         }) {
             WardrobeStorageCabinetEditor(cabinet: editingCabinet) { pendingDestination = $0 }
         }
+    }
+}
+
+private struct WardrobeStorageDrawerDrag: ViewModifier {
+    let width: CGFloat
+    let onClose: () -> Void
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var offset: CGFloat = 0
+
+    func body(content: Content) -> some View {
+        content
+            .offset(x: offset)
+            .simultaneousGesture(DragGesture(minimumDistance: 18)
+                .onChanged { value in
+                    guard abs(value.translation.width) > abs(value.translation.height) * 1.3 else { return }
+                    offset = max(0, value.translation.width)
+                }
+                .onEnded { value in
+                    if abs(value.translation.width) > abs(value.translation.height) * 1.3 &&
+                        (value.translation.width > width * 0.28 || value.predictedEndTranslation.width > width * 0.55) {
+                        onClose()
+                    } else {
+                        withAnimation(reduceMotion ? nil : .snappy(duration: 0.25)) { offset = 0 }
+                    }
+                })
     }
 }

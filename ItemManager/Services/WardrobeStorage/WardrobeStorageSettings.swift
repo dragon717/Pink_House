@@ -48,7 +48,7 @@ nonisolated struct WardrobeStorageDestination: Identifiable, Hashable, Sendable 
         iconImageFile = custom.displayedIconImageFile
     }
 
-    static var defaults: [Self] { WardrobeStorageCategory.defaultCategories.map(Self.init) }
+    static let defaults: [Self] = WardrobeStorageCategory.defaultCategories.map(Self.init)
 }
 
 nonisolated struct WardrobeStorageCustomCabinet: Codable, Identifiable, Hashable, Sendable {
@@ -82,9 +82,12 @@ final class WardrobeStorageSettings {
         return WardrobeStorageSettings()
     }()
     private(set) var cabinets: [WardrobeStorageCustomCabinet]
+    // 展示顺序独立于建柜顺序，保留多个标签同时命中时的归位优先级。
+    private var destinationOrder: [String]
     @ObservationIgnored private let defaults: UserDefaults
     @ObservationIgnored private let iconStore: WardrobeStorageIconStore
     @ObservationIgnored private let key = "wardrobe.storage.custom-cabinets.v1"
+    @ObservationIgnored private let orderKey = "wardrobe.storage.destination-order.v1"
 
     init(defaults: UserDefaults = .standard, iconStore: WardrobeStorageIconStore? = nil) {
         self.defaults = defaults
@@ -92,10 +95,28 @@ final class WardrobeStorageSettings {
         cabinets = defaults.data(forKey: key).flatMap {
             try? JSONDecoder().decode([WardrobeStorageCustomCabinet].self, from: $0)
         } ?? []
+        destinationOrder = defaults.stringArray(forKey: orderKey) ?? []
     }
 
     var destinations: [WardrobeStorageDestination] {
-        WardrobeStorageDestination.defaults + cabinets.map(WardrobeStorageDestination.init(custom:))
+        let available = WardrobeStorageDestination.defaults + cabinets.map(WardrobeStorageDestination.init(custom:))
+        return Self.ordered(available, using: destinationOrder)
+    }
+
+    func setDestinationOrder(_ ids: [String]) {
+        // 编辑期间新增或删除的柜子，以当前仍然存在的柜子为准。
+        let available = destinations
+        let order = Self.ordered(available, using: ids).map(\.id)
+        guard order != available.map(\.id) else { return }
+        defaults.set(order, forKey: orderKey)
+        destinationOrder = order
+    }
+
+    private static func ordered(_ available: [WardrobeStorageDestination], using ids: [String]) -> [WardrobeStorageDestination] {
+        guard !ids.isEmpty else { return available }
+        var byID = Dictionary(available.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        let ranked = ids.compactMap { byID.removeValue(forKey: $0) }
+        return ranked + available.filter { byID.removeValue(forKey: $0.id) != nil }
     }
 
     func saveCabinet(id: UUID? = nil, name: String, icon: WardrobeStorageIconKind,

@@ -2,11 +2,37 @@ import XCTest
 
 @MainActor
 final class WardrobeStorageCabinetUITests: XCTestCase {
+    func testReorderBuiltInCabinetInDrawerAndRoom() {
+        let app = launchStorage()
+        openDrawer(in: app)
+        app.buttons["storage.sort.open"].tap()
+        let navigation = app.navigationBars["调整顺序"]
+        XCTAssertTrue(navigation.waitForExistence(timeout: 8), app.debugDescription)
+        let wardrobe = app.cells.containing(.staticText, identifier: "衣柜").firstMatch
+        let accessories = app.cells.containing(.staticText, identifier: "配饰柜").firstMatch
+        XCTAssertTrue(accessories.isHittable, app.debugDescription)
+        accessories.coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.5))
+            .press(forDuration: 0.6, thenDragTo: wardrobe.coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.1)))
+        XCTAssertLessThan(accessories.frame.minY, wardrobe.frame.minY, app.debugDescription)
+
+        navigation.buttons["storage.sort.save"].tap()
+        XCTAssertTrue(navigation.waitForNonExistence(timeout: 8))
+        let first = app.buttons["storage.category.accessories"]
+        XCTAssertTrue(first.waitForExistence(timeout: 5))
+        XCTAssertLessThan(first.frame.minY, app.buttons["storage.category.wardrobe"].frame.minY)
+        first.tap()
+        let rail = app.buttons["storage.rail.accessories"]
+        XCTAssertTrue(rail.waitForExistence(timeout: 8))
+        XCTAssertLessThan(rail.frame.minY, app.buttons["storage.rail.wardrobe"].frame.minY)
+    }
+
     func testCreateCabinetCancelThenConfirmDeletion() {
         let app = launchStorage()
         let open = app.buttons["storage.open.handle"]
         openDrawer(in: app)
-        app.buttons["storage.cabinet.add"].tap()
+        let add = app.buttons["storage.cabinet.add"]
+        if !add.isHittable { app.scrollViews["storage.drawer.cabinets"].swipeUp() }
+        add.tap()
         let field = app.textFields["storage.custom.name"]
         field.tap()
         field.typeText("TestCabinet")
@@ -104,11 +130,11 @@ final class WardrobeStorageCabinetUITests: XCTestCase {
 
     private func openDrawer(in app: XCUIApplication) {
         let open = app.buttons["storage.open.handle"]
-        let add = app.buttons["storage.cabinet.add"]
+        let sort = app.buttons["storage.sort.open"]
         open.tap()
-        if !add.waitForExistence(timeout: 3), open.isHittable {
+        if !sort.waitForExistence(timeout: 3), open.isHittable {
             open.tap()
         }
-        XCTAssertTrue(add.waitForExistence(timeout: 5), app.debugDescription)
+        XCTAssertTrue(sort.waitForExistence(timeout: 5), app.debugDescription)
     }
 }

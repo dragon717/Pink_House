@@ -55,12 +55,36 @@ final class WardrobeStorageInventoryTests: XCTestCase {
         XCTAssertNil(shoes.replacedCutoutID)
     }
 
-    func testShoeFiltersAndEmptyInventoryNeverCreateDemonstrationItems() {
-        XCTAssertTrue(WardrobeShoeFilter.whiteSneakers.matches("白色运动鞋"))
-        XCTAssertFalse(WardrobeShoeFilter.whiteSneakers.matches("白色蕾丝靴子"))
-        XCTAssertTrue(WardrobeShoeFilter.boots.matches("蕾丝短靴"))
+    func testEmptyInventoryNeverCreatesDemonstrationItems() {
         XCTAssertEqual(WardrobeStorageCategory.defaultCategories, [.wardrobe, .shoes, .bags, .accessories])
         XCTAssertTrue(WardrobeStorageInventory.entries(clothings: []).isEmpty)
+    }
+
+    func testDrawerSummariesMatchInventoryForFilteredAndTagAssignedItems() async {
+        let tag = Tag(name: "礼帽")
+        let owned = Clothing(name: "旅行帽", types: "小物", stock: 3)
+        owned.tags = [tag]
+        let reservation = Clothing(name: "预约礼帽", types: "小物", price: 200, deposit: 30, balance: 170, isDepositPlan: true)
+        reservation.tags = [tag]
+        let shoes = Clothing(name: "玛丽珍", types: "鞋", stock: 2)
+        let deleted = Clothing(name: "旧鞋", types: "鞋")
+        deleted.deletedAt = Date()
+        let cabinet = WardrobeStorageCustomCabinet(name: "礼帽柜", icon: .hat, tagID: tag.id)
+        let cabinetID = WardrobeStorageDestination(custom: cabinet).id
+        let all = [owned, reservation, shoes, deleted]
+
+        for config in [ClothingFilterService.FilterConfig(), .init(selectedTagIDs: [tag.id]), .init(depositStatusFilter: .depositPlan)] {
+            let filtered = ClothingFilterService.filter(all, config: config)
+            let entries = WardrobeStorageInventory.entries(clothings: filtered, customCabinets: [cabinet])
+            let expected = Dictionary(grouping: entries, by: \.storageID).mapValues { entries in
+                WardrobeStorageInventory.Summary(quantity: entries.reduce(0) { $0 + $1.quantity },
+                                                 statusCount: entries.filter { $0.statusLabel != nil }.count)
+            }
+            XCTAssertEqual(WardrobeStorageInventory.summaries(clothings: filtered, customCabinets: [cabinet]), expected)
+        }
+        let summaries = WardrobeStorageInventory.summaries(clothings: all, customCabinets: [cabinet])
+        XCTAssertEqual(summaries[cabinetID], .init(quantity: 3, statusCount: 1))
+        XCTAssertEqual(summaries["shoes"], .init(quantity: 2, statusCount: 0))
     }
 
     func testBagTagWinsOverBroadAccessoryTypeButNeverOverMainGarment() {
