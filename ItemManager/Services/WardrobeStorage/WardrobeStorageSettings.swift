@@ -45,7 +45,7 @@ nonisolated struct WardrobeStorageDestination: Identifiable, Hashable, Sendable 
     init(custom: WardrobeStorageCustomCabinet) {
         id = "custom/" + custom.id.uuidString; title = custom.name
         category = custom.icon.style; icon = custom.icon; customID = custom.id
-        iconImageFile = custom.iconImageFile
+        iconImageFile = custom.displayedIconImageFile
     }
 
     static var defaults: [Self] { WardrobeStorageCategory.defaultCategories.map(Self.init) }
@@ -58,10 +58,14 @@ nonisolated struct WardrobeStorageCustomCabinet: Codable, Identifiable, Hashable
     var clothingIDs: Set<UUID> = []
     var iconImageFile: String? = nil
     var tagID: UUID? = nil
+    var prefersBuiltInIcon: Bool? = nil
+
+    // 旧柜子有照片时继续显示照片，切换到内置图标时仍可保留该照片。
+    var displayedIconImageFile: String? { prefersBuiltInIcon == true ? nil : iconImageFile }
 }
 
 nonisolated enum WardrobeStorageIconUpdate: Sendable {
-    case keep, useBuiltIn, replace(Data)
+    case keep, useBuiltIn, useStoredPhoto, replace(Data)
 }
 
 /// Local display organization only. Clothing, photos and CloudKit models are unchanged.
@@ -121,11 +125,13 @@ final class WardrobeStorageSettings {
         do {
             switch iconUpdate {
             case .keep: break
-            case .useBuiltIn: updated[index].iconImageFile = nil
+            case .useBuiltIn: updated[index].prefersBuiltInIcon = previousImage == nil ? nil : true
+            case .useStoredPhoto: updated[index].prefersBuiltInIcon = nil
             case .replace(let data):
                 let file = try iconStore.save(data)
                 createdImage = file
                 updated[index].iconImageFile = file
+                updated[index].prefersBuiltInIcon = nil
             }
             try persist(updated)
         } catch {

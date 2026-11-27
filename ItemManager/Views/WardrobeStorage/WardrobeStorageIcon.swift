@@ -25,6 +25,7 @@ struct WardrobeStorageIcon: View {
             } else {
                 illustration
                     .padding(size * 0.04)
+                    .id(kind)
             }
         }
         .frame(width: size, height: size)

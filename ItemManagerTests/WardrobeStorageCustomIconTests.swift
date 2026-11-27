@@ -55,7 +55,7 @@ final class WardrobeStorageCustomIconTests: XCTestCase {
         XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: directory.path), [file])
     }
 
-    func testReplacingPhotoAndReturningToBuiltInOnlyRemoveObsoleteOwnedImages() throws {
+    func testSwitchingToBuiltInRetainsPhotoForReuseAfterReload() async throws {
         let first = try settings.saveCabinet(name: "帽子柜", icon: .hat, iconUpdate: .replace(fixture()))
         let other = try settings.saveCabinet(name: "其他柜", icon: .star, iconUpdate: .replace(fixture()))
         let id = try XCTUnwrap(first.customID), old = try XCTUnwrap(first.iconImageFile)
@@ -67,8 +67,15 @@ final class WardrobeStorageCustomIconTests: XCTestCase {
         let builtIn = try settings.saveCabinet(id: id, name: "帽子柜", icon: .star, iconUpdate: .useBuiltIn)
         XCTAssertNil(builtIn.iconImageFile)
         XCTAssertEqual(builtIn.icon, .star)
-        XCTAssertNil(store.image(named: new))
+        XCTAssertNotNil(store.image(named: new))
         XCTAssertNotNil(store.image(named: try XCTUnwrap(other.iconImageFile)))
+
+        let restored = WardrobeStorageSettings(defaults: defaults, iconStore: store)
+        XCTAssertEqual(restored.cabinets.first?.iconImageFile, new)
+        XCTAssertNil(restored.destinations.first(where: { $0.customID == id })?.iconImageFile)
+        let photo = try restored.saveCabinet(id: id, name: "帽子柜", icon: .star, iconUpdate: .useStoredPhoto)
+        XCTAssertEqual(photo.iconImageFile, new)
+        XCTAssertEqual(photo.icon, .star)
     }
 
     func testDeletingCabinetRestoresAutomaticClassificationAndReleasesItsIcon() throws {

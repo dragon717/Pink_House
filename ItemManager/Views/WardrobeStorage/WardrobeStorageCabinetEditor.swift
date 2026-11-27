@@ -25,16 +25,19 @@ struct WardrobeStorageCabinetEditor: View {
         _name = State(initialValue: cabinet?.name ?? "")
         _icon = State(initialValue: cabinet?.icon ?? .accessories)
         _tagID = State(initialValue: cabinet?.tagID)
-        _useCustomIcon = State(initialValue: cabinet?.iconImageFile != nil)
+        _useCustomIcon = State(initialValue: cabinet?.displayedIconImageFile != nil)
     }
 
     var body: some View {
         NavigationStack {
             Form {
                 Section {
-                    TextField("", text: $name, prompt: Text("例如：礼帽柜、袜子柜".appLocalized).foregroundColor(palette.secondary.color))
-                        .accessibilityIdentifier("storage.custom.name")
-                        .submitLabel(.done)
+                    HStack(spacing: 12) {
+                        iconPreview
+                        TextField("", text: $name, prompt: Text("例如：礼帽柜、袜子柜".appLocalized).foregroundColor(palette.secondary.color))
+                            .accessibilityIdentifier("storage.custom.name")
+                            .submitLabel(.done)
+                    }
                     if let error { Text(error).font(.footnote).foregroundStyle(.red) }
                 } header: {
                     Text("柜子名称".appLocalized).foregroundStyle(palette.secondary.color)
@@ -62,15 +65,19 @@ struct WardrobeStorageCabinetEditor: View {
                 Section {
                     LazyVGrid(columns: Array(repeating: GridItem(.flexible()), count: 4), spacing: 16) {
                         ForEach(WardrobeStorageIconKind.allCases) { option in
+                            let isSelected = !useCustomIcon && icon == option
                             Button { icon = option; useCustomIcon = false; error = nil } label: {
                                 VStack(spacing: 6) {
-                                    WardrobeStorageIcon(kind: option, size: 50, selected: !useCustomIcon && icon == option)
+                                    WardrobeStorageIcon(kind: option, size: 50, selected: isSelected)
                                     Text(option.title.appLocalized).font(.caption).foregroundStyle(palette.primary.color)
                                 }
+                                .frame(maxWidth: .infinity, minHeight: 76)
+                                .background(isSelected ? palette.selected.color : .clear, in: RoundedRectangle(cornerRadius: 10))
+                                .contentShape(Rectangle())
                             }
                             .buttonStyle(.plain)
                             .accessibilityLabel(option.title.appLocalized)
-                            .accessibilityAddTraits(!useCustomIcon && icon == option ? .isSelected : [])
+                            .accessibilityAddTraits(isSelected ? .isSelected : [])
                             .accessibilityIdentifier("storage.custom.icon.\(option.rawValue)")
                         }
                     }
@@ -137,7 +144,7 @@ struct WardrobeStorageCabinetEditor: View {
                     Button("保存".appLocalized) {
                         do {
                             let update: WardrobeStorageIconUpdate = useCustomIcon
-                                ? customIconData.map(WardrobeStorageIconUpdate.replace) ?? .keep : .useBuiltIn
+                                ? customIconData.map(WardrobeStorageIconUpdate.replace) ?? .useStoredPhoto : .useBuiltIn
                             let destination = try settings.saveCabinet(id: cabinet?.id, name: name, icon: icon,
                                                                        iconUpdate: update, tagID: tagID)
                             onSave(destination)
@@ -179,6 +186,18 @@ struct WardrobeStorageCabinetEditor: View {
                     cropRequest = nil; selectedPhoto = nil
                 }, onCancel: { cropRequest = nil; selectedPhoto = nil })
         }
+    }
+
+    private var iconPreview: some View {
+        ZStack {
+            WardrobeStorageIcon(kind: icon, size: 52, selected: true,
+                                imageFile: useCustomIcon ? cabinet?.iconImageFile : nil,
+                                imageData: useCustomIcon ? customIconData : nil)
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(useCustomIcon ? "自定义图标".appLocalized : "内置图标".appLocalized)
+        .accessibilityValue(useCustomIcon ? "" : icon.title.appLocalized)
+        .accessibilityIdentifier("storage.custom.icon.preview")
     }
 
     private var hasCustomImage: Bool { customIconData != nil || cabinet?.iconImageFile != nil }

@@ -3,24 +3,9 @@ import XCTest
 @MainActor
 final class WardrobeStorageCabinetUITests: XCTestCase {
     func testCreateCabinetCancelThenConfirmDeletion() {
-        continueAfterFailure = false
-        let app = XCUIApplication()
-        app.launchArguments = ["-newbieGuide.hasSeenWelcome", "YES", "-AppleLanguages", "(zh-Hans)",
-                               "-app.selected_language", "zh-Hans", "-useCloudSync", "NO"]
-        app.launchEnvironment["PINK_HOUSE_STORAGE_TEST_SUITE"] = "pink-house-storage-ui-tests-" + UUID().uuidString
-        app.launch()
+        let app = launchStorage()
         let open = app.buttons["storage.open.handle"]
-        let deadline = Date().addingTimeInterval(60)
-        repeat {
-            for title in ["少女心愿，进入应用", "完成"] {
-                let button = app.buttons[title].firstMatch
-                if button.exists && button.isHittable { button.tap() }
-            }
-            if open.exists && open.isHittable { break }
-            RunLoop.current.run(until: Date().addingTimeInterval(0.5))
-        } while Date() < deadline
-        XCTAssertTrue(open.isHittable)
-        open.tap()
+        openDrawer(in: app)
         app.buttons["storage.cabinet.add"].tap()
         let field = app.textFields["storage.custom.name"]
         field.tap()
@@ -38,8 +23,92 @@ final class WardrobeStorageCabinetUITests: XCTestCase {
         app.buttons["删除柜子"].tap()
         alert.buttons["删除柜子"].tap()
         XCTAssertTrue(open.waitForExistence(timeout: 8))
-        open.tap()
+        openDrawer(in: app)
         XCTAssertTrue(app.buttons["storage.category.bags"].waitForExistence(timeout: 5))
         XCTAssertFalse(app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "storage.category.custom/")).firstMatch.exists)
+    }
+
+    func testBuiltInIconChangesPreviewAndSavedCabinetArtwork() {
+        let app = launchStorage()
+        openDrawer(in: app)
+        app.buttons["storage.category.accessories"].tap()
+        let add = app.buttons["storage.cabinet.add"]
+        XCTAssertTrue(add.waitForExistence(timeout: 8), app.debugDescription)
+        add.tap()
+        let preview = app.descendants(matching: .any)["storage.custom.icon.preview"].firstMatch
+        XCTAssertTrue(preview.waitForExistence(timeout: 8), app.debugDescription)
+        XCTAssertEqual(preview.value as? String, "蝴蝶结")
+        let bow = preview.screenshot().pngRepresentation
+
+        let star = app.buttons["storage.custom.icon.star"]
+        star.tap()
+        XCTAssertEqual(preview.value as? String, "星星")
+        XCTAssertNotEqual(preview.screenshot().pngRepresentation, bow)
+
+        let field = app.textFields["storage.custom.name"]
+        field.tap()
+        field.typeText("IconCabinet")
+        app.buttons["storage.custom.save"].tap()
+        let railItem = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "storage.rail.custom/")).firstMatch
+        XCTAssertTrue(railItem.waitForExistence(timeout: 8), app.debugDescription)
+        let savedStar = railItem.screenshot().pngRepresentation
+
+        let manage = app.buttons["管理柜子"]
+        XCTAssertTrue(manage.isHittable)
+        manage.tap()
+        app.buttons["编辑柜子"].tap()
+        XCTAssertTrue(preview.waitForExistence(timeout: 8))
+        XCTAssertEqual(preview.value as? String, "星星")
+        app.buttons["storage.custom.icon.hat"].tap()
+        XCTAssertEqual(preview.value as? String, "礼帽")
+        app.buttons["storage.custom.save"].tap()
+        XCTAssertTrue(railItem.waitForExistence(timeout: 8))
+        XCTAssertNotEqual(railItem.screenshot().pngRepresentation, savedStar)
+
+        manage.tap()
+        app.buttons["编辑柜子"].tap()
+        XCTAssertTrue(preview.waitForExistence(timeout: 8))
+        XCTAssertEqual(preview.value as? String, "礼帽")
+        XCTAssertTrue(app.buttons["storage.custom.photo.select"].exists)
+    }
+
+    private func launchStorage() -> XCUIApplication {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["-newbieGuide.hasSeenWelcome", "YES", "-AppleLanguages", "(zh-Hans)",
+                               "-app.selected_language", "zh-Hans", "-useCloudSync", "NO",
+                               "--in-memory-wardrobe-perf", "--seed-wardrobe-perf", "--count", "2",
+                               "--seed-image-size", "200", "-UserPreference_ViewLayout", "双列"]
+        app.launchEnvironment["PINK_HOUSE_STORAGE_TEST_SUITE"] = "pink-house-storage-ui-tests-" + UUID().uuidString
+        app.launch()
+        let open = app.buttons["storage.open.handle"]
+        let card = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "wardrobe.item.")).firstMatch
+        let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        let deadline = Date().addingTimeInterval(60)
+        repeat {
+            for title in ["不允许", "Don’t Allow", "Don't Allow"] {
+                let deny = springboard.alerts.buttons[title].firstMatch
+                if deny.exists && deny.isHittable { deny.tap() }
+            }
+            for title in ["少女心愿，进入应用", "完成"] {
+                let button = app.buttons[title].firstMatch
+                if button.exists && button.isHittable { button.tap() }
+            }
+            if card.exists && card.isHittable && open.isHittable { break }
+            RunLoop.current.run(until: Date().addingTimeInterval(0.5))
+        } while Date() < deadline
+        XCTAssertTrue(open.isHittable)
+        XCTAssertTrue(card.isHittable)
+        return app
+    }
+
+    private func openDrawer(in app: XCUIApplication) {
+        let open = app.buttons["storage.open.handle"]
+        let add = app.buttons["storage.cabinet.add"]
+        open.tap()
+        if !add.waitForExistence(timeout: 3), open.isHittable {
+            open.tap()
+        }
+        XCTAssertTrue(add.waitForExistence(timeout: 5), app.debugDescription)
     }
 }
