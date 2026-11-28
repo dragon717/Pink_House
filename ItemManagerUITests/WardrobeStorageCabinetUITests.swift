@@ -95,10 +95,12 @@ final class WardrobeStorageCabinetUITests: XCTestCase {
         app.buttons["编辑柜子"].tap()
         XCTAssertTrue(preview.waitForExistence(timeout: 8))
         XCTAssertEqual(preview.value as? String, "礼帽")
-        XCTAssertTrue(app.buttons["storage.custom.photo.select"].exists)
+        let photo = app.buttons["storage.custom.photo.select"]
+        if !photo.isHittable { app.swipeUp() }
+        XCTAssertTrue(photo.exists)
     }
 
-    func testExistingTypeCanBeSavedAsCabinetIcon() {
+    func testIllustratedHairClipCanBeSavedDirectlyFromBuiltInIcons() {
         let app = launchStorage()
         openDrawer(in: app)
         app.buttons["storage.category.accessories"].tap()
@@ -108,17 +110,16 @@ final class WardrobeStorageCabinetUITests: XCTestCase {
 
         let preview = app.descendants(matching: .any)["storage.custom.icon.preview"].firstMatch
         XCTAssertTrue(preview.waitForExistence(timeout: 8))
-        let suggestedTypes = app.buttons["storage.custom.icon.types"]
-        if !suggestedTypes.isHittable { app.swipeUp() }
-        suggestedTypes.tap()
-        let jsk = app.buttons["storage.custom.icon.named.type/JSK"]
-        XCTAssertTrue(jsk.waitForExistence(timeout: 8), app.debugDescription)
-        jsk.tap()
-        XCTAssertTrue(preview.waitForExistence(timeout: 8), app.debugDescription)
-        XCTAssertEqual(preview.value as? String, "JSK")
+        let hairClip = app.buttons["storage.custom.icon.hairClip"]
+        if !hairClip.isHittable { app.swipeUp() }
+        XCTAssertTrue(hairClip.isHittable, app.debugDescription)
+        hairClip.tap()
+        XCTAssertFalse(app.buttons["storage.custom.icon.tags"].exists)
+        XCTAssertFalse(app.buttons["storage.custom.icon.types"].exists)
 
         let field = app.textFields["storage.custom.name"]
         if !field.isHittable { app.swipeDown() }
+        XCTAssertEqual(preview.value as? String, "发夹")
         field.tap()
         field.typeText("TypeCabinet")
         app.buttons["storage.custom.save"].tap()
@@ -127,15 +128,45 @@ final class WardrobeStorageCabinetUITests: XCTestCase {
         manage.tap()
         app.buttons["编辑柜子"].tap()
         XCTAssertTrue(preview.waitForExistence(timeout: 8))
-        XCTAssertEqual(preview.value as? String, "JSK")
+        XCTAssertEqual(preview.value as? String, "发夹")
     }
 
-    private func launchStorage() -> XCUIApplication {
+    func testCabinetItemsCanSortByPriceAndManualOrder() {
+        let app = launchStorage(count: 8)
+        openDrawer(in: app)
+        app.buttons["storage.category.accessories"].tap()
+        let sort = app.buttons["storage.item.sort"]
+        XCTAssertTrue(sort.waitForExistence(timeout: 8), app.debugDescription)
+        app.buttons["列表"].tap()
+        let older = app.staticTexts["性能压测裙装 #4"]
+        let newer = app.staticTexts["性能压测裙装 #8"]
+        XCTAssertTrue(older.waitForExistence(timeout: 8), app.debugDescription)
+        XCTAssertLessThan(newer.frame.minX, older.frame.minX)
+
+        sort.tap()
+        app.buttons["价格从低到高"].tap()
+        XCTAssertLessThan(older.frame.minX, newer.frame.minX)
+
+        sort.tap()
+        app.buttons["自定义顺序"].tap()
+        let sheet = app.navigationBars["调整顺序"]
+        XCTAssertTrue(sheet.waitForExistence(timeout: 8), app.debugDescription)
+        let first = app.cells.containing(.staticText, identifier: "性能压测裙装 #4").firstMatch
+        let second = app.cells.containing(.staticText, identifier: "性能压测裙装 #8").firstMatch
+        second.coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.5))
+            .press(forDuration: 0.6, thenDragTo: first.coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.1)))
+        XCTAssertLessThan(second.frame.minY, first.frame.minY)
+        sheet.buttons["storage.item.sort.save"].tap()
+        XCTAssertTrue(sheet.waitForNonExistence(timeout: 8), app.debugDescription)
+        XCTAssertLessThan(newer.frame.minX, older.frame.minX)
+    }
+
+    private func launchStorage(count: Int = 2) -> XCUIApplication {
         continueAfterFailure = false
         let app = XCUIApplication()
         app.launchArguments = ["-newbieGuide.hasSeenWelcome", "YES", "-AppleLanguages", "(zh-Hans)",
                                "-app.selected_language", "zh-Hans", "-useCloudSync", "NO",
-                               "--in-memory-wardrobe-perf", "--seed-wardrobe-perf", "--count", "2",
+                               "--in-memory-wardrobe-perf", "--seed-wardrobe-perf", "--count", String(count),
                                "--seed-image-size", "200", "-UserPreference_ViewLayout", "双列"]
         app.launchEnvironment["PINK_HOUSE_STORAGE_TEST_SUITE"] = "pink-house-storage-ui-tests-" + UUID().uuidString
         app.launch()

@@ -45,6 +45,28 @@ final class WardrobeStorageSettingsTests: XCTestCase {
                        ["shoes", first.id, "accessories", "wardrobe", "bags", new.id])
     }
 
+    func testItemSortPersistsIndependentlyAndPreservesManualOrderAcrossFilters() async {
+        defaults.set(SortOption.priceDesc.rawValue, forKey: "UserPreference_SortOption")
+        XCTAssertEqual(settings.itemOrder(for: "shoes").option, .createdAtDesc)
+        let items = [Clothing(name: "Z", types: "鞋", price: 90),
+                     Clothing(name: "B", types: "鞋", price: 30),
+                     Clothing(name: "A", types: "鞋", price: 60)]
+        let entries = WardrobeStorageInventory.entries(clothings: items)
+        settings.setItemSort(.priceAsc, for: "shoes")
+        XCTAssertEqual(settings.itemOrder(for: "shoes").sort(entries).map(\.title), ["B", "A", "Z"])
+        settings.setItemSort(.nameAsc, for: "bags")
+        settings.setManualItemOrder([entries[2].id, entries[0].id], for: "shoes")
+
+        let reloaded = WardrobeStorageSettings(defaults: defaults)
+        XCTAssertEqual(reloaded.itemOrder(for: "shoes").option, .custom)
+        XCTAssertEqual(reloaded.itemOrder(for: "bags").option, .nameAsc)
+        XCTAssertEqual(reloaded.itemOrder(for: "shoes").sort(entries).map(\.title), ["A", "Z", "B"])
+        XCTAssertEqual(reloaded.itemOrder(for: "shoes").sort([entries[1], entries[2]]).map(\.title), ["A", "B"])
+        reloaded.setItemSort(.nameDesc, for: "shoes")
+        XCTAssertEqual(reloaded.itemOrder(for: "shoes").manualDraft(from: entries).map(\.title), ["A", "Z", "B"])
+        XCTAssertEqual(defaults.string(forKey: "UserPreference_SortOption"), SortOption.priceDesc.rawValue)
+    }
+
     func testCustomNameIconAndContentsSurviveReload() throws {
         let destination = try settings.saveCabinet(name: "  礼帽柜  ", icon: .hat)
         let id = try XCTUnwrap(destination.customID)

@@ -25,29 +25,29 @@ final class WardrobeStorageCustomIconTests: XCTestCase {
         if FileManager.default.fileExists(atPath: directory.path) { try FileManager.default.removeItem(at: directory) }
     }
 
-    func testNamedTagAndTypeIconsSurviveReloadAndKeepStoredPhoto() async throws {
+    func testLegacyTagAndTypeIconsUseBuiltInArtworkAndKeepStoredPhoto() async throws {
         let tag = Tag(name: "礼帽")
-        let typeIcon = WardrobeStorageNamedIcon(source: .type, name: "JSK")
-        let tagIcon = WardrobeStorageNamedIcon(source: .tag, name: tag.name)
-        XCTAssertEqual(WardrobeStorageNamedIcon.options(from: [" JSK ", "", "JSK"], source: .type), [typeIcon])
-        XCTAssertEqual(WardrobeStorageNamedIcon.options(from: [tag.name], source: .tag), [tagIcon])
+        XCTAssertEqual(WardrobeStorageNamedIcon(source: .type, name: " ＪＳＫ ").illustration, .dress)
+        XCTAssertEqual(WardrobeStorageNamedIcon(source: .tag, name: "边夹").illustration, .hairClip)
+        XCTAssertEqual(WardrobeStorageNamedIcon(source: .tag, name: "发带").illustration, .headband)
 
         let cabinet = try settings.saveCabinet(name: "收藏柜", icon: .hat, iconUpdate: .replace(fixture()), tagID: tag.id)
         let id = try XCTUnwrap(cabinet.customID)
         let photo = try XCTUnwrap(cabinet.iconImageFile)
-        let pickedTag = try settings.saveCabinet(id: id, name: cabinet.title, icon: .hat, iconUpdate: .useNamed(tagIcon), tagID: tag.id)
-        XCTAssertEqual(pickedTag.namedIcon, tagIcon)
-        XCTAssertNil(pickedTag.iconImageFile)
-        _ = try settings.saveCabinet(id: id, name: cabinet.title, icon: .hat, iconUpdate: .useNamed(typeIcon), tagID: tag.id)
+        var legacy = try XCTUnwrap(settings.cabinets.last)
+        legacy.namedIcon = WardrobeStorageNamedIcon(source: .type, name: "JSK")
+        legacy.prefersBuiltInIcon = true
+        defaults.set(try JSONEncoder().encode([legacy]), forKey: "wardrobe.storage.custom-cabinets.v1")
 
         let restored = WardrobeStorageSettings(defaults: defaults, iconStore: store)
-        XCTAssertEqual(restored.destinations.last?.namedIcon, typeIcon)
+        XCTAssertEqual(restored.destinations.last?.icon, .dress)
+        XCTAssertNil(restored.destinations.last?.iconImageFile)
         XCTAssertEqual(restored.cabinets.last?.tagID, tag.id)
         XCTAssertNotNil(store.image(named: photo))
         let restoredPhoto = try restored.saveCabinet(id: id, name: cabinet.title, icon: .hat, iconUpdate: .useStoredPhoto, tagID: tag.id)
         XCTAssertEqual(restoredPhoto.iconImageFile, photo)
         let preset = try restored.saveCabinet(id: id, name: cabinet.title, icon: .star, iconUpdate: .useBuiltIn, tagID: tag.id)
-        XCTAssertNil(preset.namedIcon)
+        XCTAssertNil(restored.cabinets.last?.namedIcon)
         XCTAssertEqual(preset.icon, .star)
     }
 

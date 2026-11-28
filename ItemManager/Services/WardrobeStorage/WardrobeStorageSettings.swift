@@ -3,6 +3,7 @@ import Observation
 
 nonisolated enum WardrobeStorageIconKind: String, Codable, CaseIterable, Identifiable, Sendable {
     case wardrobe, shoes, bags, accessories, beauty, lifestyle, hat, star
+    case dress, skirt, blouse, coat, hairClip, headband, socks, necklace, parasol, boots, backpack, doll
     var id: String { rawValue }
     var title: String {
         switch self {
@@ -14,14 +15,26 @@ nonisolated enum WardrobeStorageIconKind: String, Codable, CaseIterable, Identif
         case .lifestyle: return "小屋"
         case .hat: return "礼帽"
         case .star: return "星星"
+        case .dress: return "裙装"
+        case .skirt: return "半裙"
+        case .blouse: return "上衣"
+        case .coat: return "外套"
+        case .hairClip: return "发夹"
+        case .headband: return "发带"
+        case .socks: return "袜子"
+        case .necklace: return "项链"
+        case .parasol: return "遮阳伞"
+        case .boots: return "靴子"
+        case .backpack: return "背包"
+        case .doll: return "玩偶"
         }
     }
     var style: WardrobeStorageCategory {
         switch self {
-        case .shoes: return .shoes
-        case .bags: return .bags
+        case .shoes, .boots: return .shoes
+        case .bags, .backpack: return .bags
         case .beauty: return .beauty
-        case .lifestyle: return .lifestyle
+        case .lifestyle, .doll: return .lifestyle
         default: return .accessories
         }
     }
@@ -33,7 +46,6 @@ nonisolated struct WardrobeStorageDestination: Identifiable, Hashable, Sendable 
     let category: WardrobeStorageCategory
     let icon: WardrobeStorageIconKind
     let iconImageFile: String?
-    let namedIcon: WardrobeStorageNamedIcon?
     let customID: UUID?
 
     init(_ category: WardrobeStorageCategory) {
@@ -41,37 +53,46 @@ nonisolated struct WardrobeStorageDestination: Identifiable, Hashable, Sendable 
         icon = WardrobeStorageIconKind(rawValue: category.rawValue) ?? .accessories
         customID = nil
         iconImageFile = nil
-        namedIcon = nil
     }
 
     init(custom: WardrobeStorageCustomCabinet) {
         id = "custom/" + custom.id.uuidString; title = custom.name
-        category = custom.icon.style; icon = custom.icon; customID = custom.id
+        category = custom.icon.style; icon = custom.illustratedIcon; customID = custom.id
         iconImageFile = custom.displayedIconImageFile
-        namedIcon = custom.namedIcon
     }
 
     static let defaults: [Self] = WardrobeStorageCategory.defaultCategories.map(Self.init)
 }
 
-nonisolated struct WardrobeStorageNamedIcon: Codable, Hashable, Identifiable, Sendable {
-    enum Source: String, Codable, Sendable {
-        case tag, type
-
-        var title: String { self == .tag ? "标签" : "类型" }
-        var symbol: String { self == .tag ? "tag" : "tshirt" }
-    }
+nonisolated struct WardrobeStorageNamedIcon: Codable, Hashable, Sendable {
+    enum Source: String, Codable, Sendable { case tag, type }
 
     let source: Source
     let name: String
-    var id: String { source.rawValue + "/" + name }
 
-    static func options(from names: [String], source: Source) -> [Self] {
-        Set(names.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) })
-            .filter { !$0.isEmpty }
-            .sorted { $0.localizedStandardCompare($1) == .orderedAscending }
-            .map { Self(source: source, name: $0) }
+    var illustration: WardrobeStorageIconKind? {
+        let normalized = name.folding(options: [.caseInsensitive, .widthInsensitive], locale: nil)
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        switch normalized {
+        case "jsk", "op": return .dress
+        case "sk": return .skirt
+        case "bnt": return .hat
+        case "kc": return .headband
+        default: return Self.keywords.first { _, words in words.contains(where: normalized.contains) }?.0
+        }
     }
+
+    private static let keywords: [(WardrobeStorageIconKind, [String])] = [
+        (.hairClip, ["边夹", "发夹", "发卡", "hair clip", "barrette"]),
+        (.headband, ["发带", "发箍", "头带", "headband"]),
+        (.backpack, ["背包", "backpack"]), (.bags, ["包", "bag"]),
+        (.boots, ["靴", "boot"]), (.shoes, ["鞋", "shoe"]), (.socks, ["袜", "sock"]),
+        (.necklace, ["项链", "吊坠", "necklace"]), (.parasol, ["伞", "parasol", "umbrella"]),
+        (.doll, ["玩偶", "娃娃", "毛绒", "doll", "plush"]), (.hat, ["帽", "bonnet", "hat"]),
+        (.skirt, ["半裙", "skirt"]), (.dress, ["裙", "dress"]),
+        (.coat, ["外套", "大衣", "开衫", "coat", "cardigan"]), (.blouse, ["上衣", "衬衫", "blouse", "shirt"]),
+        (.beauty, ["香水", "美妆", "perfume"]), (.accessories, ["蝴蝶结", "bow"])
+    ]
 }
 
 nonisolated struct WardrobeStorageCustomCabinet: Codable, Identifiable, Hashable, Sendable {
@@ -82,15 +103,16 @@ nonisolated struct WardrobeStorageCustomCabinet: Codable, Identifiable, Hashable
     var iconImageFile: String? = nil
     var tagID: UUID? = nil
     var prefersBuiltInIcon: Bool? = nil
-    // 图标记录选用时的名称，标签改名或删除后仍能显示。
+    // 兼容已保存的文字图标，读取时映射到内置图案。
     var namedIcon: WardrobeStorageNamedIcon? = nil
+    var illustratedIcon: WardrobeStorageIconKind { namedIcon?.illustration ?? icon }
 
     // 旧柜子有照片时继续显示照片，切换到内置图标时仍可保留该照片。
     var displayedIconImageFile: String? { prefersBuiltInIcon == true ? nil : iconImageFile }
 }
 
 nonisolated enum WardrobeStorageIconUpdate: Sendable {
-    case keep, useBuiltIn, useNamed(WardrobeStorageNamedIcon), useStoredPhoto, replace(Data)
+    case keep, useBuiltIn, useStoredPhoto, replace(Data)
 }
 
 /// Local display organization only. Clothing, photos and CloudKit models are unchanged.
@@ -109,10 +131,12 @@ final class WardrobeStorageSettings {
     private(set) var cabinets: [WardrobeStorageCustomCabinet]
     // 展示顺序独立于建柜顺序，保留多个标签同时命中时的归位优先级。
     private var destinationOrder: [String]
+    private var itemOrders: [String: WardrobeStorageItemOrder]
     @ObservationIgnored private let defaults: UserDefaults
     @ObservationIgnored private let iconStore: WardrobeStorageIconStore
     @ObservationIgnored private let key = "wardrobe.storage.custom-cabinets.v1"
     @ObservationIgnored private let orderKey = "wardrobe.storage.destination-order.v1"
+    @ObservationIgnored private let itemOrderKey = "wardrobe.storage.item-orders.v1"
 
     init(defaults: UserDefaults = .standard, iconStore: WardrobeStorageIconStore? = nil) {
         self.defaults = defaults
@@ -121,6 +145,9 @@ final class WardrobeStorageSettings {
             try? JSONDecoder().decode([WardrobeStorageCustomCabinet].self, from: $0)
         } ?? []
         destinationOrder = defaults.stringArray(forKey: orderKey) ?? []
+        itemOrders = defaults.data(forKey: itemOrderKey).flatMap {
+            try? JSONDecoder().decode([String: WardrobeStorageItemOrder].self, from: $0)
+        } ?? [:]
     }
 
     var destinations: [WardrobeStorageDestination] {
@@ -142,6 +169,31 @@ final class WardrobeStorageSettings {
         var byID = Dictionary(available.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         let ranked = ids.compactMap { byID.removeValue(forKey: $0) }
         return ranked + available.filter { byID.removeValue(forKey: $0.id) != nil }
+    }
+
+    func itemOrder(for destinationID: String) -> WardrobeStorageItemOrder {
+        itemOrders[destinationID] ?? WardrobeStorageItemOrder()
+    }
+
+    func setItemSort(_ sort: SortOption, for destinationID: String) {
+        var order = itemOrder(for: destinationID)
+        guard order.option != sort else { return }
+        order.option = sort
+        storeItemOrder(order, for: destinationID)
+    }
+
+    func setManualItemOrder(_ ids: [String], for destinationID: String) {
+        var order = itemOrder(for: destinationID)
+        order.setManualIDs(ids)
+        storeItemOrder(order, for: destinationID)
+    }
+
+    private func storeItemOrder(_ order: WardrobeStorageItemOrder?, for destinationID: String) {
+        var updated = itemOrders
+        updated[destinationID] = order
+        guard updated != itemOrders, let data = try? JSONEncoder().encode(updated) else { return }
+        defaults.set(data, forKey: itemOrderKey)
+        itemOrders = updated
     }
 
     func saveCabinet(id: UUID? = nil, name: String, icon: WardrobeStorageIconKind,
@@ -174,9 +226,6 @@ final class WardrobeStorageSettings {
             case .useBuiltIn:
                 updated[index].prefersBuiltInIcon = previousImage == nil ? nil : true
                 updated[index].namedIcon = nil
-            case .useNamed(let namedIcon):
-                updated[index].prefersBuiltInIcon = previousImage == nil ? nil : true
-                updated[index].namedIcon = namedIcon
             case .useStoredPhoto: updated[index].prefersBuiltInIcon = nil
             case .replace(let data):
                 let file = try iconStore.save(data)
@@ -200,6 +249,7 @@ final class WardrobeStorageSettings {
         guard let cabinet = cabinets.first(where: { $0.id == id }) else { return }
         let remaining = cabinets.filter { $0.id != id }
         try persist(remaining)
+        storeItemOrder(nil, for: WardrobeStorageDestination(custom: cabinet).id)
         if let file = cabinet.iconImageFile, !remaining.contains(where: { $0.iconImageFile == file }) {
             iconStore.remove(named: file)
         }

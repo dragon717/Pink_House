@@ -11,8 +11,6 @@ struct WardrobeStorageRoomView: View {
     @Environment(\.colorSchemeContrast) private var contrast
     @Binding var filterConfig: ClothingFilterService.FilterConfig
     let filterOptions: ClothingFilterOptions
-    @AppStorage("UserPreference_SortOption") private var sortOption: SortOption = .createdAtDesc
-    @AppStorage("UserPreference_PreferredBrandID") private var preferredBrandID = ""
     @Query(sort: \Clothing.createdAt, order: .reverse) private var clothings: [Clothing]
     @Query(sort: \CutoutItem.timestamp, order: .reverse) private var cutouts: [CutoutItem]
     @AppStorage("privacyShowPrice") private var showPrice = true
@@ -23,6 +21,7 @@ struct WardrobeStorageRoomView: View {
     @State private var showingAdd = false
     @State private var showingCabinetEditor = false
     @State private var showingContents = false
+    @State private var showingItemOrder = false
     @State private var cabinetToDelete: WardrobeStorageCustomCabinet?
     @State private var editingCabinet = false
     @State private var createAfterContents = false
@@ -49,12 +48,7 @@ struct WardrobeStorageRoomView: View {
     private var managesContentsManually: Bool { customCabinet != nil && customCabinet?.tagID == nil }
 
     private var visibleClothings: [Clothing] {
-        let filtered = filterConfig.isActive ? ClothingFilterService.filter(clothings, config: filterConfig) : clothings
-        if sortOption == .createdAtDesc { return filtered }
-        if sortOption == .brand {
-            return ClothingFilterService.sortByBrand(filtered, preferredBrandID: preferredBrandID)
-        }
-        return filtered.sorted(using: sortOption.sortDescriptors)
+        filterConfig.isActive ? ClothingFilterService.filter(clothings, config: filterConfig) : clothings
     }
 
     private var palette: WardrobeStoragePalette {
@@ -64,7 +58,8 @@ struct WardrobeStorageRoomView: View {
     var body: some View {
         let palette = self.palette
         let inventory = WardrobeStorageInventory.entries(clothings: visibleClothings, cutouts: cutouts, customCabinets: storageSettings.cabinets)
-        let collection = inventory.filter { $0.storageID == destination.id }
+        let itemOrder = storageSettings.itemOrder(for: destination.id)
+        let collection = itemOrder.sort(inventory.filter { $0.storageID == destination.id })
         let query = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
         let displayed = collection.filter { query.isEmpty || $0.searchTerms.localizedCaseInsensitiveContains(query) }
         let imageSources = preparationSources(inventory)
@@ -120,6 +115,7 @@ struct WardrobeStorageRoomView: View {
         .toolbarBackground(.visible, for: .navigationBar)
         .toolbarColorScheme(palette.label.luminance < 0.18 ? .dark : .light, for: .navigationBar)
         .toolbar {
+            ToolbarItem(placement: .topBarTrailing) { itemSortMenu }
             ToolbarItem(placement: .topBarTrailing) {
                 ClothingFilterMenu(filterConfig: $filterConfig, options: filterOptions)
                     .accessibilityIdentifier("storage.filter")
@@ -193,6 +189,7 @@ struct WardrobeStorageRoomView: View {
         .sheet(isPresented: $showingCabinetEditor) {
             WardrobeStorageCabinetEditor(cabinet: editingCabinet ? customCabinet : nil) { selectedDestination = $0 }
         }
+        .sheet(isPresented: $showingItemOrder) { itemSortSheet }
         .sheet(isPresented: $showingContents, onDismiss: {
             if createAfterContents { createAfterContents = false; showingAdd = true }
         }) {
@@ -212,6 +209,44 @@ struct WardrobeStorageRoomView: View {
         }
         .sensoryFeedback(.selection, trigger: category)
         .wardrobeStorageAppearance(palette)
+    }
+
+    private var itemSortMenu: some View {
+        let id = destination.id
+        let current = storageSettings.itemOrder(for: id).option
+        return Menu {
+            ForEach(SortOption.allCases) { option in
+                Button {
+                    if option == .custom { showingItemOrder = true }
+                    else { storageSettings.setItemSort(option, for: id) }
+                } label: {
+                    if current == option { Label(option.localizedTitle, systemImage: "checkmark") }
+                    else { Text(option.localizedTitle) }
+                }
+            }
+        } label: {
+            Image(systemName: "arrow.up.arrow.down")
+        }
+        .accessibilityLabel("排序".appLocalized)
+        .accessibilityValue(current.localizedTitle)
+        .accessibilityIdentifier("storage.item.sort")
+    }
+
+    private var itemSortSheet: some View {
+        let id = destination.id
+        let items = WardrobeStorageInventory.entries(clothings: clothings, customCabinets: storageSettings.cabinets)
+            .filter { $0.storageID == id }
+        let draft = storageSettings.itemOrder(for: id).manualDraft(from: items)
+        return WardrobeStorageSortSheet(items: draft, title: "调整顺序".appLocalized,
+                               saveIdentifier: "storage.item.sort.save", onSave: { storageSettings.setManualItemOrder($0, for: id) }) { item in
+            VStack(alignment: .leading, spacing: 4) {
+                Text(item.title)
+                if let clothing = item.clothing {
+                    let variants = [clothing.colors, clothing.sizes].filter { !$0.isEmpty }.joined(separator: " · ")
+                    if !variants.isEmpty { Text(variants).font(.caption).foregroundStyle(.secondary) }
+                }
+            }
+        }
     }
 
     private func preparationSources(_ inventory: [WardrobeStorageEntry]) -> [WardrobeStorageImageSource] {

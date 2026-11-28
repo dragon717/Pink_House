@@ -8,7 +8,6 @@ struct WardrobeStorageIcon: View {
     var selected = false
     var imageFile: String? = nil
     var imageData: Data? = nil
-    var namedIcon: WardrobeStorageNamedIcon? = nil
     @Environment(\.wardrobeStoragePalette) private var palette
 
     var body: some View {
@@ -23,18 +22,6 @@ struct WardrobeStorageIcon: View {
                 Image(uiImage: customImage).resizable().scaledToFill()
                     .frame(width: size * 0.84, height: size * 0.84)
                     .clipShape(Circle())
-            } else if let namedIcon {
-                VStack(spacing: size * 0.045) {
-                    Image(systemName: namedIcon.source.symbol)
-                        .font(.system(size: size * 0.25, weight: .medium))
-                        .foregroundStyle(palette.accent.color)
-                    Text(namedIcon.name)
-                        .font(.system(size: size * 0.26, weight: .semibold))
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.65)
-                        .foregroundStyle(palette.primary.color)
-                }
-                .frame(width: size * 0.80)
             } else {
                 illustration
                     .padding(size * 0.04)
@@ -117,6 +104,8 @@ struct WardrobeStorageIcon: View {
                         if index == 0 { body.move(to: point) } else { body.addLine(to: point) }
                     }
                     body.closeSubpath()
+                case .dress, .skirt, .blouse, .coat, .hairClip, .headband, .socks, .necklace, .parasol, .boots, .backpack, .doll:
+                    WardrobeStorageIconArtwork.draw(kind, body: &body, detail: &detail)
                 }
                 context.fill(body, with: .linearGradient(Gradient(colors: [palette.isDark ? palette.gold.color : .white, palette.iconFill.color]),
                     startPoint: CGPoint(x: 26, y: 23), endPoint: CGPoint(x: 75, y: 87)))
@@ -136,6 +125,6 @@ struct WardrobeStorageIcon: View {
 extension WardrobeStorageIcon {
     init(destination: WardrobeStorageDestination, size: CGFloat, selected: Bool = false) {
         self.init(kind: destination.icon, size: size, selected: selected,
-                  imageFile: destination.iconImageFile, namedIcon: destination.namedIcon)
+                  imageFile: destination.iconImageFile)
     }
 }

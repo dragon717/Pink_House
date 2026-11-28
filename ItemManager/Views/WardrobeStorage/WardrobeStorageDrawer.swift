@@ -150,7 +150,15 @@ struct WardrobeStorageDrawer: View {
         .accessibilityAction(.escape, onClose)
         .modifier(WardrobeStorageDeleteAlert(cabinet: $cabinetToDelete))
         .sheet(isPresented: $showingSort) {
-            WardrobeStorageSortSheet(destinations: storageSettings.destinations, onSave: storageSettings.setDestinationOrder)
+            WardrobeStorageSortSheet(items: storageSettings.destinations, title: "调整顺序".appLocalized,
+                                     saveIdentifier: "storage.sort.save", onSave: storageSettings.setDestinationOrder) { cabinet in
+                HStack(spacing: 12) {
+                    WardrobeStorageIcon(destination: cabinet, size: 40)
+                        .accessibilityHidden(true)
+                    Text(cabinet.title.appLocalized)
+                }
+                .accessibilityIdentifier("storage.sort.cabinet.\(cabinet.id)")
+            }
         }
         .sheet(isPresented: $showingCabinetEditor, onDismiss: {
             if let destination = pendingDestination { pendingDestination = nil; onSelect(destination) }

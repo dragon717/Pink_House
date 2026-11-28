@@ -1,32 +1,32 @@
 import SwiftUI
 
-struct WardrobeStorageSortSheet: View {
+struct WardrobeStorageSortSheet<Item: Identifiable, Row: View>: View {
     @Environment(\.dismiss) private var dismiss
-    @State private var destinations: [WardrobeStorageDestination]
-    let onSave: ([String]) -> Void
+    @State private var items: [Item]
+    let title: String
+    let saveIdentifier: String
+    let onSave: ([Item.ID]) -> Void
+    let row: (Item) -> Row
 
-    init(destinations: [WardrobeStorageDestination], onSave: @escaping ([String]) -> Void) {
-        _destinations = State(initialValue: destinations)
+    init(items: [Item], title: String, saveIdentifier: String, onSave: @escaping ([Item.ID]) -> Void,
+         @ViewBuilder row: @escaping (Item) -> Row) {
+        _items = State(initialValue: items)
+        self.title = title
+        self.saveIdentifier = saveIdentifier
         self.onSave = onSave
+        self.row = row
     }
 
     var body: some View {
         NavigationStack {
             List {
-                ForEach(destinations) { cabinet in
-                    HStack(spacing: 12) {
-                        WardrobeStorageIcon(destination: cabinet, size: 40)
-                            .accessibilityHidden(true)
-                        Text(cabinet.title.appLocalized)
-                    }
-                    .accessibilityIdentifier("storage.sort.cabinet.\(cabinet.id)")
-                }
-                .onMove { destinations.move(fromOffsets: $0, toOffset: $1) }
+                ForEach(items, content: row)
+                    .onMove { items.move(fromOffsets: $0, toOffset: $1) }
             }
             .environment(\.editMode, .constant(.active))
             .scrollContentBackground(.hidden)
             .background { LiquidBackground(themeSkinWallpaperContext: .wardrobe) }
-            .navigationTitle("调整顺序".appLocalized)
+            .navigationTitle(title)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
@@ -34,10 +34,10 @@ struct WardrobeStorageSortSheet: View {
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("保存".appLocalized) {
-                        onSave(destinations.map(\.id))
+                        onSave(items.map(\.id))
                         dismiss()
                     }
-                    .accessibilityIdentifier("storage.sort.save")
+                    .accessibilityIdentifier(saveIdentifier)
                 }
             }
         }

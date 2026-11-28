@@ -10,7 +10,6 @@ struct WardrobeStorageCabinetEditor: View {
     @State private var settings = WardrobeStorageSettings.shared
     @State private var name: String
     @State private var icon: WardrobeStorageIconKind
-    @State private var namedIcon: WardrobeStorageNamedIcon?
     @State private var tagID: UUID?
     @State private var useCustomIcon: Bool
     @State private var customIconData: Data?
@@ -24,8 +23,7 @@ struct WardrobeStorageCabinetEditor: View {
     init(cabinet: WardrobeStorageCustomCabinet? = nil, onSave: @escaping (WardrobeStorageDestination) -> Void) {
         self.cabinet = cabinet; self.onSave = onSave
         _name = State(initialValue: cabinet?.name ?? "")
-        _icon = State(initialValue: cabinet?.icon ?? .accessories)
-        _namedIcon = State(initialValue: cabinet?.namedIcon)
+        _icon = State(initialValue: cabinet?.illustratedIcon ?? .accessories)
         _tagID = State(initialValue: cabinet?.tagID)
         _useCustomIcon = State(initialValue: cabinet?.displayedIconImageFile != nil)
     }
@@ -67,10 +65,9 @@ struct WardrobeStorageCabinetEditor: View {
                 Section {
                     LazyVGrid(columns: Array(repeating: GridItem(.flexible()), count: 4), spacing: 16) {
                         ForEach(WardrobeStorageIconKind.allCases) { option in
-                            let isSelected = !useCustomIcon && namedIcon == nil && icon == option
+                            let isSelected = !useCustomIcon && icon == option
                             Button {
                                 icon = option
-                                namedIcon = nil
                                 useCustomIcon = false
                                 error = nil
                             } label: {
@@ -90,23 +87,6 @@ struct WardrobeStorageCabinetEditor: View {
                     }
                     .padding(.vertical, 8)
                     .disabled(isLoadingPhoto)
-
-                    NavigationLink {
-                        WardrobeStorageNamedIconPicker(source: .tag, names: tags.map(\.name),
-                                                      selected: namedIcon, onSelect: selectNamedIcon)
-                    } label: {
-                        Label("标签".appLocalized, systemImage: "tag")
-                    }
-                    .disabled(isLoadingPhoto)
-                    .accessibilityIdentifier("storage.custom.icon.tags")
-
-                    NavigationLink {
-                        WardrobeStorageTypeIconPicker(selected: namedIcon, onSelect: selectNamedIcon)
-                    } label: {
-                        Label("类型".appLocalized, systemImage: "tshirt")
-                    }
-                    .disabled(isLoadingPhoto)
-                    .accessibilityIdentifier("storage.custom.icon.types")
                 } header: {
                     Text("内置图标".appLocalized).foregroundStyle(palette.secondary.color)
                         .padding(4).background(palette.label.color, in: RoundedRectangle(cornerRadius: 5))
@@ -214,11 +194,11 @@ struct WardrobeStorageCabinetEditor: View {
         ZStack {
             WardrobeStorageIcon(kind: icon, size: 52, selected: true,
                                 imageFile: useCustomIcon ? cabinet?.iconImageFile : nil,
-                                imageData: useCustomIcon ? customIconData : nil, namedIcon: namedIcon)
+                                imageData: useCustomIcon ? customIconData : nil)
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(useCustomIcon ? "自定义图标".appLocalized : "内置图标".appLocalized)
-        .accessibilityValue(useCustomIcon ? "" : namedIcon?.name ?? icon.title.appLocalized)
+        .accessibilityValue(useCustomIcon ? "" : icon.title.appLocalized)
         .accessibilityIdentifier("storage.custom.icon.preview")
     }
 
@@ -226,14 +206,7 @@ struct WardrobeStorageCabinetEditor: View {
 
     private var iconUpdate: WardrobeStorageIconUpdate {
         if useCustomIcon { return customIconData.map(WardrobeStorageIconUpdate.replace) ?? .useStoredPhoto }
-        if let namedIcon { return .useNamed(namedIcon) }
         return .useBuiltIn
-    }
-
-    private func selectNamedIcon(_ option: WardrobeStorageNamedIcon) {
-        namedIcon = option
-        useCustomIcon = false
-        error = nil
     }
 }
 
