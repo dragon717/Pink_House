@@ -22,6 +22,7 @@ struct WardrobeStorageRoomView: View {
     @State private var showingCabinetEditor = false
     @State private var showingContents = false
     @State private var showingItemOrder = false
+    @State private var inlineItemOrder: WardrobeStorageInlineItemOrder?
     @State private var cabinetToDelete: WardrobeStorageCustomCabinet?
     @State private var editingCabinet = false
     @State private var createAfterContents = false
@@ -68,14 +69,14 @@ struct WardrobeStorageRoomView: View {
         ZStack {
             LiquidBackground(themeSkinWallpaperContext: .wardrobe).ignoresSafeArea()
             HStack(alignment: .top, spacing: 8) {
-                categoryRail
+                categoryRail.disabled(inlineItemOrder != nil)
                 VStack(spacing: 10) {
                     roomHeader(count: collection.reduce(0) { $0 + $1.quantity }, pendingCount: collection.filter { $0.statusLabel != nil }.count)
                     if listMode {
-                        searchField
+                        searchField.disabled(inlineItemOrder != nil)
                     }
                     if !listMode && !query.isEmpty {
-                        activeCabinetSearch
+                        activeCabinetSearch.disabled(inlineItemOrder != nil)
                     }
                     if imageFailureCount > 0 {
                         Text("有 %lld 张图片暂未抠出，可点右上角重试。".appLocalized(Int64(imageFailureCount)))
@@ -86,15 +87,17 @@ struct WardrobeStorageRoomView: View {
                     GeometryReader { geometry in
                         let width = min(geometry.size.width, 520)
                         Group {
-                            if displayed.isEmpty && (!query.isEmpty || filterConfig.isActive) {
+                            if inlineItemOrder == nil && displayed.isEmpty && (!query.isEmpty || filterConfig.isActive) {
                                 emptySearch
                             } else if !listMode {
-                                WardrobeStorageCabinet(category: category, entries: displayed, width: width, height: geometry.size.height, showPrice: showPrice, onSelect: select)
+                                WardrobeStorageCabinet(category: category, entries: displayed, width: width, height: geometry.size.height,
+                                                       showPrice: showPrice, inlineOrder: inlineItemOrder, onSelect: select)
                                     .id(destination.id)
-                            } else if displayed.isEmpty {
+                            } else if inlineItemOrder == nil && displayed.isEmpty {
                                 emptyCollection
                             } else {
-                                WardrobeStorageGrid(entries: displayed, width: width, showPrice: showPrice, onSelect: select)
+                                WardrobeStorageGrid(entries: displayed, width: width, showPrice: showPrice,
+                                                    inlineOrder: inlineItemOrder, onSelect: select)
                                     .background { CardBackgroundView(cornerRadius: 20, surfaceColor: palette.themeSkinCardColor) }
                             }
                         }
@@ -115,37 +118,47 @@ struct WardrobeStorageRoomView: View {
         .toolbarBackground(.visible, for: .navigationBar)
         .toolbarColorScheme(palette.label.luminance < 0.18 ? .dark : .light, for: .navigationBar)
         .toolbar {
-            ToolbarItem(placement: .topBarTrailing) { itemSortMenu }
-            ToolbarItem(placement: .topBarTrailing) {
-                ClothingFilterMenu(filterConfig: $filterConfig, options: filterOptions)
-                    .accessibilityIdentifier("storage.filter")
-            }
-            if let customCabinet {
-                ToolbarItem(placement: .topBarTrailing) {
-                    Menu {
-                        Button("编辑柜子".appLocalized, systemImage: "pencil") { editingCabinet = true; showingCabinetEditor = true }
-                        if managesContentsManually {
-                            Button("管理收纳物品".appLocalized, systemImage: "checklist") { showingContents = true }
-                        }
-                        Button("删除柜子".appLocalized, systemImage: "trash", role: .destructive) {
-                            cabinetToDelete = customCabinet
-                        }
-                    } label: { Image(systemName: "ellipsis.circle") }
-                    .accessibilityLabel("管理柜子".appLocalized)
+            if let inlineItemOrder {
+                ToolbarItemGroup(placement: .topBarTrailing) {
+                    Button("取消".appLocalized) { self.inlineItemOrder = nil }
+                        .accessibilityIdentifier("storage.item.sort.cancel")
+                    Button("完成".appLocalized) { saveInlineOrder(inlineItemOrder) }
+                        .fontWeight(.semibold)
+                        .accessibilityIdentifier("storage.item.sort.done")
                 }
-            }
-            if !imageSources.isEmpty {
+            } else {
+                ToolbarItem(placement: .topBarTrailing) { itemSortMenu(for: displayed) }
                 ToolbarItem(placement: .topBarTrailing) {
-                    if isPreparingImages {
-                        ProgressView().accessibilityLabel("正在处理柜内图片".appLocalized)
-                    } else {
-                        Button {
-                            Task {
-                                await WardrobeStorageCutoutCache.shared.clearFailures()
-                                cutoutRefresh += 1
+                    ClothingFilterMenu(filterConfig: $filterConfig, options: filterOptions)
+                        .accessibilityIdentifier("storage.filter")
+                }
+                if let customCabinet {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        Menu {
+                            Button("编辑柜子".appLocalized, systemImage: "pencil") { editingCabinet = true; showingCabinetEditor = true }
+                            if managesContentsManually {
+                                Button("管理收纳物品".appLocalized, systemImage: "checklist") { showingContents = true }
                             }
-                        } label: { Image(systemName: "arrow.clockwise") }
-                        .accessibilityLabel("重试抠图".appLocalized)
+                            Button("删除柜子".appLocalized, systemImage: "trash", role: .destructive) {
+                                cabinetToDelete = customCabinet
+                            }
+                        } label: { Image(systemName: "ellipsis.circle") }
+                        .accessibilityLabel("管理柜子".appLocalized)
+                    }
+                }
+                if !imageSources.isEmpty {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        if isPreparingImages {
+                            ProgressView().accessibilityLabel("正在处理柜内图片".appLocalized)
+                        } else {
+                            Button {
+                                Task {
+                                    await WardrobeStorageCutoutCache.shared.clearFailures()
+                                    cutoutRefresh += 1
+                                }
+                            } label: { Image(systemName: "arrow.clockwise") }
+                            .accessibilityLabel("重试抠图".appLocalized)
+                        }
                     }
                 }
             }
@@ -205,24 +218,32 @@ struct WardrobeStorageRoomView: View {
             if selectedDestination.customID != nil && currentID == nil { dismiss() }
         }
         .onChange(of: destination.id) { _, _ in
+            inlineItemOrder = nil
             searchText = ""
         }
         .sensoryFeedback(.selection, trigger: category)
         .wardrobeStorageAppearance(palette)
     }
 
-    private var itemSortMenu: some View {
+    private func itemSortMenu(for displayed: [WardrobeStorageEntry]) -> some View {
         let id = destination.id
-        let current = storageSettings.itemOrder(for: id).option
+        let order = storageSettings.itemOrder(for: id)
+        let current = order.option
         return Menu {
             ForEach(SortOption.allCases) { option in
                 Button {
-                    if option == .custom { showingItemOrder = true }
-                    else { storageSettings.setItemSort(option, for: id) }
+                    if option != .custom {
+                        storageSettings.setItemSort(option, for: id)
+                    } else if category == .shoes {
+                        inlineItemOrder = WardrobeStorageInlineItemOrder(entries: order.manualDraft(from: displayed))
+                    } else {
+                        showingItemOrder = true
+                    }
                 } label: {
                     if current == option { Label(option.localizedTitle, systemImage: "checkmark") }
                     else { Text(option.localizedTitle) }
                 }
+                .disabled(option == .custom && category == .shoes && displayed.count < 2)
             }
         } label: {
             Image(systemName: "arrow.up.arrow.down")
@@ -234,9 +255,7 @@ struct WardrobeStorageRoomView: View {
 
     private var itemSortSheet: some View {
         let id = destination.id
-        let items = WardrobeStorageInventory.entries(clothings: clothings, customCabinets: storageSettings.cabinets)
-            .filter { $0.storageID == id }
-        let draft = storageSettings.itemOrder(for: id).manualDraft(from: items)
+        let draft = storageSettings.itemOrder(for: id).manualDraft(from: allItems(in: id))
         return WardrobeStorageSortSheet(items: draft, title: "调整顺序".appLocalized,
                                saveIdentifier: "storage.item.sort.save", onSave: { storageSettings.setManualItemOrder($0, for: id) }) { item in
             VStack(alignment: .leading, spacing: 4) {
@@ -247,6 +266,19 @@ struct WardrobeStorageRoomView: View {
                 }
             }
         }
+    }
+
+    private func allItems(in id: String) -> [WardrobeStorageEntry] {
+        WardrobeStorageInventory.entries(clothings: clothings, customCabinets: storageSettings.cabinets)
+            .filter { $0.storageID == id }
+    }
+
+    private func saveInlineOrder(_ draft: WardrobeStorageInlineItemOrder) {
+        let id = destination.id
+        let fullOrder = storageSettings.itemOrder(for: id).manualDraft(from: allItems(in: id)).map(\.id)
+        let merged = WardrobeStorageItemOrder.mergingVisibleOrder(draft.entries.map(\.id), into: fullOrder)
+        storageSettings.setManualItemOrder(merged, for: id)
+        inlineItemOrder = nil
     }
 
     private func preparationSources(_ inventory: [WardrobeStorageEntry]) -> [WardrobeStorageImageSource] {
@@ -319,6 +351,7 @@ struct WardrobeStorageRoomView: View {
                     .background(palette.selected.color, in: RoundedRectangle(cornerRadius: 14))
             }
             .buttonStyle(.plain)
+            .disabled(inlineItemOrder != nil)
             .accessibilityLabel(destination.customID == nil ? "添加".appLocalized + destination.title.appLocalized
                                 : (managesContentsManually ? "收纳物品" : "新建物品").appLocalized)
             .accessibilityIdentifier("storage.add")
@@ -392,6 +425,9 @@ struct WardrobeStorageRoomView: View {
         if managesContentsManually { showingContents = true } else { showingAdd = true }
     }
 
-    private func select(_ entry: WardrobeStorageEntry) { detailClothing = entry.clothing }
+    private func select(_ entry: WardrobeStorageEntry) {
+        guard inlineItemOrder == nil else { return }
+        detailClothing = entry.clothing
+    }
 
 }

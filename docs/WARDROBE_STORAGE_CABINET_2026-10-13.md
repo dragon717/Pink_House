@@ -42,18 +42,13 @@ AccessoryItem 是主记录的小物金额与图片明细，保留在原详情中
 
 ## 美术来源与复现
 
-使用内置 image_gen / imagegen 技能生成；未使用 CLI / 外部 API。生成后通过内置工具进行透明抠图。原图存于 `docs/design/wardrobe-storage/`。柜体 1024 × 1536，鞋履 atlas 的实际尺寸以文件为准；下方脚本保留原生 alpha 并拆出三块柜体和四组鞋履，不另作背景推断或抠图。
+原图由内置 ImageGen 生成，存于 `docs/design/wardrobe-storage/`。下方脚本从 1024 × 1536 的柜体原图拆出柜顶、层板和柜底，保留原生透明度。
 
 ```bash
 swift tools/wardrobe_storage/package_assets.swift
 ```
 
-正式资源：
-- storage_cabinet_crown / storage_cabinet_shelf / storage_cabinet_base
-- storage_shoes_blush / storage_shoes_sneakers / storage_shoes_boots / storage_shoes_black
-- storage_bags_* / storage_accessories_* / storage_beauty_* / storage_lifestyle_*：每类四张透明示意物件。
-
-四类追加素材均由内置 image_gen 直接生成透明 atlas，原图及完整 prompt 保存于 `docs/design/wardrobe-storage/category-art-prompts.json` 和同目录 `*-sprites-source.png`；打包脚本保留 alpha，检查方形尺寸与透明角点，再切入正式 Asset Catalog。未调用 CLI / 外部 API。
+正式资源为 `storage_cabinet_crown`、`storage_cabinet_shelf` 和 `storage_cabinet_base`。柜内物件来自收藏照片。层板和抠图的样图位于 `ItemManagerTests/WardrobeStorageFixtures.xcassets`，原始设计稿和提示词可在 `docs/design/wardrobe-storage/` 查阅。
 
 ## 时光馆所选颜色与图片
 

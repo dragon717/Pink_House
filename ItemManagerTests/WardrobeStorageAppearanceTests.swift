@@ -52,7 +52,7 @@ final class WardrobeStorageAppearanceTests: XCTestCase {
         let names = ["storage_shoes_sneakers", "storage_shoes_black", "storage_bags_blush", "storage_accessories_bow"]
         var entries: [WardrobeStorageEntry] = []
         for (index, name) in names.enumerated() {
-            let image = try XCTUnwrap(UIImage(named: name))
+            let image = try XCTUnwrap(UIImage(named: name, in: Bundle(for: WardrobeStorageAppearanceTests.self), compatibleWith: nil))
             let file = imageDirectory.appendingPathComponent(prefix + "-\(index).png")
             try XCTUnwrap(image.pngData()).write(to: file)
             files.append(file)
@@ -72,14 +72,14 @@ final class WardrobeStorageAppearanceTests: XCTestCase {
             for showPrice in [true, false] {
                 let palette = WardrobeStoragePalette.resolve(dark: dark)
                 let root = VStack(spacing: 12) {
-                    HStack(spacing: 14) {
+                    LazyVGrid(columns: Array(repeating: GridItem(.flexible()), count: 9), spacing: 4) {
                         ForEach(WardrobeStorageIconKind.allCases) { kind in WardrobeStorageIcon(kind: kind, size: 30) }
                     }
                     Text(dark ? "夜间收纳柜" : "日间收纳柜").font(.headline).foregroundStyle(palette.primary.color)
-                    WardrobeStorageShelf(category: .shoes, entries: Array(entries.prefix(2)), width: 350, number: 1, showPrice: showPrice, onSelect: { _ in })
-                    WardrobeStorageShelf(category: .bags, entries: [entries[2]], width: 350, number: 2, showPrice: showPrice, onSelect: { _ in })
-                    WardrobeStorageShelf(category: .accessories, entries: [entries[3]], width: 350, number: 3, showPrice: showPrice, onSelect: { _ in })
-                    WardrobeStorageShelf(category: .shoes, entries: [], width: 350, number: 4, showPrice: showPrice, onSelect: { _ in })
+                    shelf(.shoes, entries: Array(entries.prefix(2)), number: 1, showPrice: showPrice)
+                    shelf(.bags, entries: [entries[2]], number: 2, showPrice: showPrice)
+                    shelf(.accessories, entries: [entries[3]], number: 3, showPrice: showPrice)
+                    shelf(.shoes, entries: [], number: 4, showPrice: showPrice)
                 }.padding(20).frame(width: 390, height: 800).background(palette.rear.color)
                     .environment(\.wardrobeStoragePalette, palette).environment(\.colorScheme, dark ? .dark : .light)
                 let host = UIHostingController(rootView: root)
@@ -95,6 +95,16 @@ final class WardrobeStorageAppearanceTests: XCTestCase {
                 attachment.name = filename; attachment.lifetime = .keepAlways
                 add(attachment)
             }
+        }
+    }
+
+    private func shelf(_ category: WardrobeStorageCategory, entries: [WardrobeStorageEntry], number: Int, showPrice: Bool) -> some View {
+        let width: CGFloat = 350
+        let height = width * category.shelfHeightRatio
+        return ZStack {
+            WardrobeStorageShelfBackground(width: width, height: height)
+            WardrobeStorageShelfContents(entries: entries, width: width, height: height, number: number, showPrice: showPrice,
+                                         onSelect: { _ in })
         }
     }
 }

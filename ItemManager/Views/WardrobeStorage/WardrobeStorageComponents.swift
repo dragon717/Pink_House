@@ -100,54 +100,17 @@ struct WardrobeStorageItemLabel: View {
     }
 }
 
-struct WardrobeStorageShelf: View {
-    let category: WardrobeStorageCategory
-    let entries: [WardrobeStorageEntry]
+struct WardrobeStorageShelfBackground: View {
     let width: CGFloat
-    let number: Int
-    let showPrice: Bool
-    var bayHeight: CGFloat? = nil
+    let height: CGFloat
     @Environment(\.wardrobeStoragePalette) private var palette
-    let onSelect: (WardrobeStorageEntry) -> Void
-    private var height: CGFloat { bayHeight ?? width * category.shelfHeightRatio }
 
     var body: some View {
         ZStack(alignment: .topLeading) {
             furniture
             if palette.isDark { WardrobeStorageShelfLight(width: width, height: height) }
-            if category != .shoes {
-                ForEach(entries.indices, id: \.self) { index in
-                    displaySupport
-                        .frame(width: width * 0.29, height: height * 0.07)
-                        .position(x: width * (index == 0 ? 0.31 : 0.69), y: height * 0.72)
-                        .accessibilityHidden(true)
-                }
-            }
-            WardrobeStorageShelfContents(category: category, entries: entries, width: width, height: height,
-                                         number: number, showPrice: showPrice, onSelect: onSelect)
         }
         .frame(width: width, height: height)
-        .environment(\.wardrobeStorageCabinetLighting, true)
-        .accessibilityElement(children: .contain)
-        .accessibilityLabel("第 %lld 层".appLocalized(Int64(number)))
-    }
-
-    @ViewBuilder
-    private var displaySupport: some View {
-        if category == .beauty {
-            Ellipse().fill(LinearGradient(colors: [.white, Color(red: 0.86, green: 0.76, blue: 0.66)], startPoint: .top, endPoint: .bottom))
-                .wardrobeFurnitureLight(size: CGSize(width: width * 0.29, height: height * 0.07), part: .base, enabled: palette.isDark)
-                .shadow(color: .black.opacity(0.16), radius: 2, y: 3)
-        } else {
-            RoundedRectangle(cornerRadius: category == .accessories ? 9 : 3)
-                .fill(LinearGradient(colors: category == .accessories
-                                     ? [Color(red: 0.91, green: 0.73, blue: 0.74), Color(red: 0.72, green: 0.49, blue: 0.50)]
-                                     : [WardrobeStorageArt.cream, Color(red: 0.83, green: 0.72, blue: 0.61)],
-                                     startPoint: .top, endPoint: .bottom))
-                .overlay(alignment: .top) { Capsule().fill(.white.opacity(0.45)).frame(height: 1) }
-                .wardrobeFurnitureLight(size: CGSize(width: width * 0.29, height: height * 0.07), part: .base, enabled: palette.isDark)
-                .shadow(color: .black.opacity(0.15), radius: 2, y: 3)
-        }
     }
 
     @ViewBuilder
@@ -177,12 +140,12 @@ struct WardrobeStorageShelf: View {
 
 /// Only stored objects, their cast shadows and labels participate in scrolling.
 struct WardrobeStorageShelfContents: View {
-    let category: WardrobeStorageCategory
     let entries: [WardrobeStorageEntry]
     let width: CGFloat
     let height: CGFloat
     let number: Int
     let showPrice: Bool
+    var inlineOrder: WardrobeStorageInlineItemOrder? = nil
     @Environment(\.wardrobeStoragePalette) private var palette
     let onSelect: (WardrobeStorageEntry) -> Void
 
@@ -214,10 +177,11 @@ struct WardrobeStorageShelfContents: View {
                             .allowsHitTesting(false)
                     }
                 }
-                .position(x: width * (index == 0 ? 0.31 : 0.69), y: height * 0.44)
                 .accessibilityLabel(entry.title + (entry.statusLabel.map { "，" + $0.appLocalized } ?? ""))
                 .accessibilityValue(showPrice ? entry.price.map { $0.formatted(.currency(code: "CNY")) } ?? "" : "")
-                .accessibilityHint("查看收藏详情".appLocalized)
+                .accessibilityHint(inlineOrder == nil ? "查看收藏详情".appLocalized : "")
+                .modifier(WardrobeStorageItemReordering(id: entry.id, order: inlineOrder))
+                .position(x: width * (index == 0 ? 0.31 : 0.69), y: height * 0.44)
             }
         }
         .frame(width: width, height: height)
@@ -229,7 +193,6 @@ struct WardrobeStorageShelfContents: View {
 
 /// A fixed shell keeps both ends connected even during native elastic overscroll.
 private struct WardrobeStorageCabinetBackdrop: View {
-    let category: WardrobeStorageCategory
     let width: CGFloat
     let height: CGFloat
     let bayHeight: CGFloat
@@ -237,9 +200,8 @@ private struct WardrobeStorageCabinetBackdrop: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            ForEach(0..<visibleRows, id: \.self) { row in
-                WardrobeStorageShelf(category: category, entries: [], width: width, number: row + 1,
-                                     showPrice: false, bayHeight: bayHeight, onSelect: { _ in })
+            ForEach(0..<visibleRows, id: \.self) { _ in
+                WardrobeStorageShelfBackground(width: width, height: bayHeight)
             }
         }
         .frame(width: width, height: height, alignment: .top)
@@ -281,9 +243,11 @@ struct WardrobeStorageCabinet: View {
     let width: CGFloat
     let height: CGFloat
     let showPrice: Bool
+    var inlineOrder: WardrobeStorageInlineItemOrder? = nil
     @Environment(\.wardrobeStoragePalette) private var palette
     let onSelect: (WardrobeStorageEntry) -> Void
     var body: some View {
+        let entries = inlineOrder?.entries ?? self.entries
         let layout = WardrobeStorageCabinetLayout(size: CGSize(width: width, height: height), category: category)
         VStack(spacing: 0) {
             // Furniture is stationary; additional logical bays belong to the item scroll only.
@@ -297,7 +261,9 @@ struct WardrobeStorageCabinet: View {
                         ForEach(0..<layout.rowCount(for: entries.count), id: \.self) { row in
                             let start = min(row * 2, entries.count)
                             let end = min(start + 2, entries.count)
-                            WardrobeStorageShelfContents(category: category, entries: Array(entries[start..<end]), width: layout.width, height: layout.shelfHeight, number: row + 1, showPrice: showPrice, onSelect: onSelect)
+                            WardrobeStorageShelfContents(entries: Array(entries[start..<end]), width: layout.width,
+                                                         height: layout.shelfHeight, number: row + 1, showPrice: showPrice,
+                                                         inlineOrder: inlineOrder, onSelect: onSelect)
                                 .id(row)
                         }
                     }
@@ -329,7 +295,7 @@ struct WardrobeStorageCabinet: View {
     }
 
     private func backdrop(layout: WardrobeStorageCabinetLayout) -> some View {
-        WardrobeStorageCabinetBackdrop(category: category, width: layout.width, height: layout.viewportHeight,
+        WardrobeStorageCabinetBackdrop(width: layout.width, height: layout.viewportHeight,
                                        bayHeight: layout.shelfHeight, visibleRows: layout.visibleRowCount)
     }
 
@@ -374,10 +340,12 @@ struct WardrobeStorageGrid: View {
     let entries: [WardrobeStorageEntry]
     let width: CGFloat
     let showPrice: Bool
+    var inlineOrder: WardrobeStorageInlineItemOrder? = nil
     @Environment(\.wardrobeStoragePalette) private var palette
     let onSelect: (WardrobeStorageEntry) -> Void
 
     var body: some View {
+        let entries = inlineOrder?.entries ?? self.entries
         ScrollView {
             LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)], spacing: 16) {
                 ForEach(entries) { entry in
@@ -404,6 +372,7 @@ struct WardrobeStorageGrid: View {
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
+                    .modifier(WardrobeStorageItemReordering(id: entry.id, order: inlineOrder))
                 }
             }
             .padding(12)

@@ -67,6 +67,13 @@ final class WardrobeStorageSettingsTests: XCTestCase {
         XCTAssertEqual(defaults.string(forKey: "UserPreference_SortOption"), SortOption.priceDesc.rawValue)
     }
 
+    func testInlineShoeOrderPreservesHiddenAndNewProducts() async {
+        let fullOrder = ["new", "first", "hidden", "second", "third"]
+        let draft = ["third", "removed", "first", "second"]
+        let merged = WardrobeStorageItemOrder.mergingVisibleOrder(draft, into: fullOrder)
+        XCTAssertEqual(merged, ["new", "third", "hidden", "first", "second"])
+    }
+
     func testCustomNameIconAndContentsSurviveReload() throws {
         let destination = try settings.saveCabinet(name: "  礼帽柜  ", icon: .hat)
         let id = try XCTUnwrap(destination.customID)

@@ -52,4 +52,14 @@ struct WardrobeStorageItemOrder: Codable, Equatable {
         custom.option = .custom
         return custom.sort(entries)
     }
+
+    static func mergingVisibleOrder(_ visibleIDs: [String], into fullOrder: [String]) -> [String] {
+        let remainingIDs = Set(fullOrder)
+        let visible = visibleIDs.filter { remainingIDs.contains($0) }
+        let visibleSet = Set(visible)
+        var reordered = visible.makeIterator()
+        return fullOrder.map { id in
+            visibleSet.contains(id) ? (reordered.next() ?? id) : id
+        }
+    }
 }

@@ -4,6 +4,13 @@ import Observation
 nonisolated enum WardrobeStorageIconKind: String, Codable, CaseIterable, Identifiable, Sendable {
     case wardrobe, shoes, bags, accessories, beauty, lifestyle, hat, star
     case dress, skirt, blouse, coat, hairClip, headband, socks, necklace, parasol, boots, backpack, doll
+    case brooch, earrings, ring, cuffs, lipstick, cup, tag
+
+    static let builtInOptions: [Self] = [
+        .wardrobe, .shoes, .bags, .accessories, .beauty, .lifestyle, .hat, .star,
+        .dress, .skirt, .blouse, .coat, .hairClip, .headband, .socks, .necklace, .parasol, .boots, .backpack, .doll
+    ]
+
     var id: String { rawValue }
     var title: String {
         switch self {
@@ -27,14 +34,21 @@ nonisolated enum WardrobeStorageIconKind: String, Codable, CaseIterable, Identif
         case .boots: return "靴子"
         case .backpack: return "背包"
         case .doll: return "玩偶"
+        case .brooch: return "胸针"
+        case .earrings: return "耳饰"
+        case .ring: return "戒指"
+        case .cuffs: return "手袖"
+        case .lipstick: return "口红"
+        case .cup: return "杯子"
+        case .tag: return "标签"
         }
     }
     var style: WardrobeStorageCategory {
         switch self {
         case .shoes, .boots: return .shoes
         case .bags, .backpack: return .bags
-        case .beauty: return .beauty
-        case .lifestyle, .doll: return .lifestyle
+        case .beauty, .lipstick: return .beauty
+        case .lifestyle, .doll, .cup: return .lifestyle
         default: return .accessories
         }
     }
@@ -46,6 +60,7 @@ nonisolated struct WardrobeStorageDestination: Identifiable, Hashable, Sendable 
     let category: WardrobeStorageCategory
     let icon: WardrobeStorageIconKind
     let iconImageFile: String?
+    let iconTagColorHex: String?
     let customID: UUID?
 
     init(_ category: WardrobeStorageCategory) {
@@ -53,12 +68,14 @@ nonisolated struct WardrobeStorageDestination: Identifiable, Hashable, Sendable 
         icon = WardrobeStorageIconKind(rawValue: category.rawValue) ?? .accessories
         customID = nil
         iconImageFile = nil
+        iconTagColorHex = nil
     }
 
     init(custom: WardrobeStorageCustomCabinet) {
         id = "custom/" + custom.id.uuidString; title = custom.name
         category = custom.icon.style; icon = custom.illustratedIcon; customID = custom.id
         iconImageFile = custom.displayedIconImageFile
+        iconTagColorHex = custom.namedIcon?.colorHex
     }
 
     static let defaults: [Self] = WardrobeStorageCategory.defaultCategories.map(Self.init)
@@ -69,6 +86,9 @@ nonisolated struct WardrobeStorageNamedIcon: Codable, Hashable, Sendable {
 
     let source: Source
     let name: String
+    var tagID: UUID? = nil
+    var colorHex: String? = nil
+    var tagArtwork: WardrobeStorageIconKind { illustration ?? .tag }
 
     var illustration: WardrobeStorageIconKind? {
         let normalized = name.folding(options: [.caseInsensitive, .widthInsensitive], locale: nil)
@@ -78,6 +98,7 @@ nonisolated struct WardrobeStorageNamedIcon: Codable, Hashable, Sendable {
         case "sk": return .skirt
         case "bnt": return .hat
         case "kc": return .headband
+        case "ring": return .ring
         default: return Self.keywords.first { _, words in words.contains(where: normalized.contains) }?.0
         }
     }
@@ -88,6 +109,10 @@ nonisolated struct WardrobeStorageNamedIcon: Codable, Hashable, Sendable {
         (.backpack, ["背包", "backpack"]), (.bags, ["包", "bag"]),
         (.boots, ["靴", "boot"]), (.shoes, ["鞋", "shoe"]), (.socks, ["袜", "sock"]),
         (.necklace, ["项链", "吊坠", "necklace"]), (.parasol, ["伞", "parasol", "umbrella"]),
+        (.brooch, ["胸针", "领针", "brooch"]), (.earrings, ["耳环", "耳钉", "耳夹", "耳饰", "earring"]),
+        (.ring, ["戒指", "指环", "リング"]), (.cuffs, ["手袖", "袖套", "腕饰", "手环", "wrist cuff"]),
+        (.lipstick, ["口红", "唇釉", "唇膏", "lipstick", "lip gloss"]),
+        (.cup, ["杯子", "马克杯", "茶杯", "咖啡杯", "teacup", "mug"]),
         (.doll, ["玩偶", "娃娃", "毛绒", "doll", "plush"]), (.hat, ["帽", "bonnet", "hat"]),
         (.skirt, ["半裙", "skirt"]), (.dress, ["裙", "dress"]),
         (.coat, ["外套", "大衣", "开衫", "coat", "cardigan"]), (.blouse, ["上衣", "衬衫", "blouse", "shirt"]),
@@ -103,7 +128,7 @@ nonisolated struct WardrobeStorageCustomCabinet: Codable, Identifiable, Hashable
     var iconImageFile: String? = nil
     var tagID: UUID? = nil
     var prefersBuiltInIcon: Bool? = nil
-    // 兼容已保存的文字图标，读取时映射到内置图案。
+    // 标签图标保留选用时的名称和颜色，后续标签编辑不影响柜子的图标。
     var namedIcon: WardrobeStorageNamedIcon? = nil
     var illustratedIcon: WardrobeStorageIconKind { namedIcon?.illustration ?? icon }
 
@@ -112,7 +137,7 @@ nonisolated struct WardrobeStorageCustomCabinet: Codable, Identifiable, Hashable
 }
 
 nonisolated enum WardrobeStorageIconUpdate: Sendable {
-    case keep, useBuiltIn, useStoredPhoto, replace(Data)
+    case keep, useBuiltIn, useTag(WardrobeStorageNamedIcon), useStoredPhoto, replace(Data)
 }
 
 /// Local display organization only. Clothing, photos and CloudKit models are unchanged.
@@ -226,6 +251,10 @@ final class WardrobeStorageSettings {
             case .useBuiltIn:
                 updated[index].prefersBuiltInIcon = previousImage == nil ? nil : true
                 updated[index].namedIcon = nil
+            case .useTag(let tag):
+                updated[index].icon = tag.tagArtwork
+                updated[index].prefersBuiltInIcon = previousImage == nil ? nil : true
+                updated[index].namedIcon = tag
             case .useStoredPhoto: updated[index].prefersBuiltInIcon = nil
             case .replace(let data):
                 let file = try iconStore.save(data)

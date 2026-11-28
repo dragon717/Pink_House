@@ -8,6 +8,7 @@ struct WardrobeStorageIcon: View {
     var selected = false
     var imageFile: String? = nil
     var imageData: Data? = nil
+    var tagColorHex: String? = nil
     @Environment(\.wardrobeStoragePalette) private var palette
 
     var body: some View {
@@ -104,10 +105,12 @@ struct WardrobeStorageIcon: View {
                         if index == 0 { body.move(to: point) } else { body.addLine(to: point) }
                     }
                     body.closeSubpath()
-                case .dress, .skirt, .blouse, .coat, .hairClip, .headband, .socks, .necklace, .parasol, .boots, .backpack, .doll:
+                case .dress, .skirt, .blouse, .coat, .hairClip, .headband, .socks, .necklace, .parasol, .boots, .backpack, .doll,
+                     .brooch, .earrings, .ring, .cuffs, .lipstick, .cup, .tag:
                     WardrobeStorageIconArtwork.draw(kind, body: &body, detail: &detail)
                 }
-                context.fill(body, with: .linearGradient(Gradient(colors: [palette.isDark ? palette.gold.color : .white, palette.iconFill.color]),
+                let fill = kind == .tag ? tagColorHex.map { Color(hex: $0) } ?? palette.iconFill.color : palette.iconFill.color
+                context.fill(body, with: .linearGradient(Gradient(colors: [palette.isDark ? palette.gold.color : .white, fill]),
                     startPoint: CGPoint(x: 26, y: 23), endPoint: CGPoint(x: 75, y: 87)))
                 context.stroke(body, with: .color(palette.accent.color.opacity(0.75)), style: StrokeStyle(lineWidth: 2.3, lineCap: .round, lineJoin: .round))
                 context.stroke(detail, with: .color(palette.accent.color.opacity(0.8)), style: StrokeStyle(lineWidth: 2.2, lineCap: .round, lineJoin: .round))
@@ -125,6 +128,6 @@ struct WardrobeStorageIcon: View {
 extension WardrobeStorageIcon {
     init(destination: WardrobeStorageDestination, size: CGFloat, selected: Bool = false) {
         self.init(kind: destination.icon, size: size, selected: selected,
-                  imageFile: destination.iconImageFile)
+                  imageFile: destination.iconImageFile, tagColorHex: destination.iconTagColorHex)
     }
 }

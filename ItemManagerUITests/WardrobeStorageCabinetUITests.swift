@@ -161,13 +161,58 @@ final class WardrobeStorageCabinetUITests: XCTestCase {
         XCTAssertLessThan(newer.frame.minX, older.frame.minX)
     }
 
-    private func launchStorage(count: Int = 2) -> XCUIApplication {
+    func testShoesReorderOnTheCabinetAndListCards() {
+        let app = launchStorage(count: 8, seedShoes: true)
+        openDrawer(in: app)
+        app.buttons["storage.category.shoes"].tap()
+        let room = app.navigationBars["我的收纳柜"]
+        let sort = app.buttons["storage.item.sort"]
+        XCTAssertTrue(sort.waitForExistence(timeout: 8), app.debugDescription)
+
+        let older = app.buttons["性能压测裙装 #4"]
+        let newer = app.buttons["性能压测裙装 #8"]
+        XCTAssertTrue(older.waitForExistence(timeout: 8), app.debugDescription)
+        XCTAssertLessThan(newer.frame.minX, older.frame.minX)
+
+        sort.tap()
+        app.buttons["自定义顺序"].tap()
+        let done = room.buttons["storage.item.sort.done"]
+        XCTAssertTrue(done.waitForExistence(timeout: 5), app.debugDescription)
+        XCTAssertFalse(app.navigationBars["调整顺序"].exists)
+        let center = CGVector(dx: 0.5, dy: 0.5)
+        newer.coordinate(withNormalizedOffset: center)
+            .press(forDuration: 1, thenDragTo: older.coordinate(withNormalizedOffset: center),
+                   withVelocity: .slow, thenHoldForDuration: 0.3)
+        XCTAssertLessThan(older.frame.minX, newer.frame.minX)
+        done.tap()
+        XCTAssertTrue(sort.waitForExistence(timeout: 5))
+
+        app.buttons["列表"].tap()
+        let olderLabel = app.staticTexts["性能压测裙装 #4"]
+        let newerLabel = app.staticTexts["性能压测裙装 #8"]
+        XCTAssertTrue(newerLabel.waitForExistence(timeout: 5), app.debugDescription)
+        XCTAssertLessThan(olderLabel.frame.minX, newerLabel.frame.minX)
+
+        sort.tap()
+        app.buttons["自定义顺序"].tap()
+        XCTAssertTrue(done.waitForExistence(timeout: 5))
+        olderLabel.coordinate(withNormalizedOffset: center)
+            .press(forDuration: 1, thenDragTo: newerLabel.coordinate(withNormalizedOffset: center),
+                   withVelocity: .slow, thenHoldForDuration: 0.3)
+        XCTAssertLessThan(newerLabel.frame.minX, olderLabel.frame.minX)
+        room.buttons["storage.item.sort.cancel"].tap()
+        XCTAssertTrue(sort.waitForExistence(timeout: 5))
+        XCTAssertLessThan(olderLabel.frame.minX, newerLabel.frame.minX)
+    }
+
+    private func launchStorage(count: Int = 2, seedShoes: Bool = false) -> XCUIApplication {
         continueAfterFailure = false
         let app = XCUIApplication()
         app.launchArguments = ["-newbieGuide.hasSeenWelcome", "YES", "-AppleLanguages", "(zh-Hans)",
                                "-app.selected_language", "zh-Hans", "-useCloudSync", "NO",
                                "--in-memory-wardrobe-perf", "--seed-wardrobe-perf", "--count", String(count),
                                "--seed-image-size", "200", "-UserPreference_ViewLayout", "双列"]
+        if seedShoes { app.launchArguments.append("--seed-storage-shoes") }
         app.launchEnvironment["PINK_HOUSE_STORAGE_TEST_SUITE"] = "pink-house-storage-ui-tests-" + UUID().uuidString
         app.launch()
         let open = app.buttons["storage.open.handle"]

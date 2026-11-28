@@ -105,6 +105,59 @@ enum WardrobeStorageIconArtwork {
             detail.addEllipse(in: CGRect(x: 57, y: 41, width: 3, height: 3))
             detail.addEllipse(in: CGRect(x: 43, y: 47, width: 14, height: 9))
             detail.move(47, 50); detail.quad(53, 50, via: (50, 54))
+        case .brooch:
+            for center in [(50.0, 34.0), (65, 43), (59, 60), (41, 60), (35, 43)] {
+                body.addEllipse(in: CGRect(x: center.0 - 12, y: center.1 - 12, width: 24, height: 24))
+            }
+            detail.addEllipse(in: CGRect(x: 44, y: 41, width: 12, height: 12))
+            detail.move(43, 70); detail.line(36, 80); detail.line(62, 75)
+        case .earrings:
+            for x: CGFloat in [35, 65] {
+                detail.addEllipse(in: CGRect(x: x - 4, y: 22, width: 8, height: 8))
+                detail.move(x, 30); detail.line(x, 49)
+                body.move(x, 47)
+                body.quad(x - 11, 70, via: (x - 13, 63))
+                body.quad(x + 11, 70, via: (x, 86))
+                body.quad(x, 47, via: (x + 13, 63))
+                body.closeSubpath()
+            }
+        case .ring:
+            // 戒圈用描边保留镂空。
+            detail.addEllipse(in: CGRect(x: 31, y: 44, width: 38, height: 39))
+            detail.addEllipse(in: CGRect(x: 37, y: 50, width: 26, height: 27))
+            body.move(34, 34); body.line(42, 24); body.line(58, 24); body.line(66, 34)
+            body.line(50, 50); body.closeSubpath()
+            detail.move(35, 34); detail.line(65, 34)
+            detail.move(44, 25); detail.line(41, 34); detail.line(50, 49)
+            detail.line(59, 34); detail.line(56, 25)
+        case .cuffs:
+            for x: CGFloat in [20, 54] {
+                body.move(x, 35); body.quad(x + 26, 35, via: (x + 13, 29))
+                body.line(x + 30, 67)
+                body.quad(x + 20, 72, via: (x + 27, 78))
+                body.quad(x + 10, 72, via: (x + 15, 79))
+                body.quad(x - 2, 67, via: (x + 1, 78)); body.closeSubpath()
+                detail.move(x, 60); detail.quad(x + 28, 60, via: (x + 14, 66))
+            }
+        case .lipstick:
+            body.addRoundedRect(in: CGRect(x: 35, y: 59, width: 30, height: 23), cornerSize: CGSize(width: 4, height: 4))
+            body.addRoundedRect(in: CGRect(x: 40, y: 49, width: 20, height: 11), cornerSize: CGSize(width: 2, height: 2))
+            body.move(42, 49); body.line(42, 35)
+            body.quad(58, 23, via: (49, 27))
+            body.line(58, 49); body.closeSubpath()
+            detail.move(36, 67); detail.line(64, 67)
+        case .cup:
+            detail.move(68, 47); detail.curve(65, 67, via: (89, 40), (88, 64))
+            body.move(24, 42); body.line(72, 42)
+            body.quad(48, 76, via: (70, 76))
+            body.quad(24, 42, via: (25, 76)); body.closeSubpath()
+            detail.move(24, 81); detail.quad(72, 81, via: (48, 88))
+            detail.move(47, 35); detail.curve(51, 18, via: (57, 28), (45, 26))
+        case .tag:
+            body.move(27, 31); body.line(53, 25); body.line(78, 51)
+            body.quad(78, 58, via: (82, 55)); body.line(58, 78)
+            body.quad(51, 78, via: (55, 82)); body.line(25, 52); body.closeSubpath()
+            detail.addEllipse(in: CGRect(x: 34, y: 34, width: 10, height: 10))
         default:
             break
         }

@@ -65,6 +65,30 @@ final class WardrobeStorageCustomIconTests: XCTestCase {
         XCTAssertTrue(restored.destinations.prefix(4).allSatisfy { $0.iconImageFile == nil })
     }
 
+    func testTagIconPersistsIndependentlyOfCabinetRoutingAndPhoto() async throws {
+        let storageTagID = UUID()
+        let brooch = WardrobeStorageNamedIcon(source: .tag, name: "珍珠胸针", tagID: UUID(), colorHex: "#B096CF")
+        let custom = WardrobeStorageNamedIcon(source: .tag, name: "茶会合集", tagID: UUID(), colorHex: "#96ACCF")
+        let cabinet = try settings.saveCabinet(name: "收藏柜", icon: .hat, iconUpdate: .replace(fixture()), tagID: storageTagID)
+        let id = try XCTUnwrap(cabinet.customID)
+        let photo = try XCTUnwrap(cabinet.iconImageFile)
+
+        let illustrated = try settings.saveCabinet(id: id, name: cabinet.title, icon: .brooch,
+                                                    iconUpdate: .useTag(brooch), tagID: storageTagID)
+        XCTAssertEqual(illustrated.icon, .brooch)
+        XCTAssertNil(illustrated.iconImageFile)
+        XCTAssertEqual(settings.cabinets.first?.namedIcon?.tagID, brooch.tagID)
+        _ = try settings.saveCabinet(id: id, name: cabinet.title, icon: .tag,
+                                     iconUpdate: .useTag(custom), tagID: storageTagID)
+
+        let reloaded = WardrobeStorageSettings(defaults: defaults, iconStore: store)
+        XCTAssertEqual(reloaded.destinations.last?.icon, .tag)
+        XCTAssertEqual(reloaded.destinations.last?.iconTagColorHex, custom.colorHex)
+        XCTAssertEqual(reloaded.cabinets.first?.namedIcon, custom)
+        XCTAssertEqual(reloaded.cabinets.first?.tagID, storageTagID)
+        XCTAssertNotNil(store.image(named: photo))
+    }
+
     func testPhotoSurvivesReloadRenameAndMembershipUpdatesWithoutChangingCabinetStyle() throws {
         let destination = try settings.saveCabinet(name: "出游包", icon: .bags, iconUpdate: .replace(fixture()))
         let id = try XCTUnwrap(destination.customID), file = try XCTUnwrap(destination.iconImageFile)

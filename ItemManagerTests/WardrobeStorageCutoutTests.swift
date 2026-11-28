@@ -74,7 +74,8 @@ final class WardrobeStorageCutoutTests: XCTestCase {
     }
 
     func testRealWhiteShoesAreProcessedWithBothWhiteBackgrounds() async throws {
-        let shoes = try XCTUnwrap(UIImage(named: "storage_shoes_sneakers")?.cgImage)
+        let shoes = try XCTUnwrap(UIImage(named: "storage_shoes_sneakers", in: Bundle(for: WardrobeStorageCutoutTests.self),
+                                         compatibleWith: nil)?.cgImage)
         let reference = try XCTUnwrap(WardrobeStorageCutoutProcessor.decode(Self.flatten(shoes, background: nil))
             .flatMap(WardrobeStorageCutoutProcessor.Pixels.init))
         let whiteSubjectPixels = Self.whiteOpaquePixelCount(reference)

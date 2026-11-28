@@ -35,6 +35,7 @@ enum WardrobePerfSeedService {
         let shouldReset = arguments.contains(resetFlag)
         let isInMemory = modelContext.container.configurations.allSatisfy(\.isStoredInMemoryOnly)
         let seedFullPayment = isInMemory && arguments.contains(fullPaymentFixtureFlag)
+        let seedStorageShoes = isInMemory && arguments.contains("--seed-storage-shoes")
 
         if shouldReset {
             softDeleteExistingPerfItems(modelContext: modelContext)
@@ -73,7 +74,7 @@ enum WardrobePerfSeedService {
             let clothing = Clothing(
                 name: "\(generatedPrefix) #\(index + 1)",
                 brand: nil,
-                types: ["JSK", "OP", "SK", "小物"][index % 4],
+                types: ["JSK", "OP", "SK", seedStorageShoes ? "鞋" : "小物"][index % 4],
                 colors: ["粉色", "蓝色", "白色", "紫色", "黑色"][index % 5],
                 sizes: ["S", "M", "L", "均码"][index % 4],
                 length: ["短款", "常规", "长款"][index % 3],
