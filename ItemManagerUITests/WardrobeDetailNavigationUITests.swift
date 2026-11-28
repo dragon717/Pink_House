@@ -21,12 +21,15 @@ final class WardrobeDetailNavigationUITests: XCTestCase {
         let editorReady = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == YES AND enabled == YES"), object: saveGarment)
         XCTAssertEqual(XCTWaiter.wait(for: [editorReady], timeout: 60), .completed, app.debugDescription)
 
-        let options = [("colors", "颜色", "蓝色"), ("sizes", "尺码", "M"),
+        let options = [("types", "类型", "OP"), ("colors", "颜色", "蓝色"), ("sizes", "尺码", "M"),
                        ("length", "衣长", "常规"), ("accessories", "小物", "蝴蝶结")]
         for (field, title, option) in options {
             let more = app.buttons["wardrobe.field.more.\(field)"]
             let picker = app.navigationBars["选择\(title)"]
             openFieldPicker(more, picker: picker, in: app)
+            let row = app.buttons["wardrobe.field.option.\(option)"]
+            XCTAssertTrue(row.waitForExistence(timeout: 8), app.debugDescription)
+            row.swipeLeft()
             let edit = app.buttons["wardrobe.field.option.rename.\(option)"]
             XCTAssertTrue(edit.waitForExistence(timeout: 8), app.debugDescription)
             edit.tap()
@@ -37,18 +40,23 @@ final class WardrobeDetailNavigationUITests: XCTestCase {
             let renamed = try XCTUnwrap(name.value as? String)
             XCTAssertNotEqual(renamed, option)
             rename.buttons["保存"].tap()
+            let updatedRow = app.buttons["wardrobe.field.option.\(renamed)"]
+            XCTAssertTrue(updatedRow.waitForExistence(timeout: 5), app.debugDescription)
+            XCTAssertFalse(row.exists)
+            updatedRow.swipeLeft()
             let delete = app.buttons["wardrobe.field.option.delete.\(renamed)"]
             XCTAssertTrue(delete.waitForExistence(timeout: 5), app.debugDescription)
-            XCTAssertFalse(edit.exists)
             delete.tap()
             app.alerts["删除"].buttons["删除"].tap()
-            let removed = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == NO"), object: delete)
+            let removed = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == NO"), object: updatedRow)
             XCTAssertEqual(XCTWaiter.wait(for: [removed], timeout: 5), .completed)
+            let feedback = app.descendants(matching: .any)["operationFeedbackCard"].firstMatch
+            if feedback.exists { XCTAssertTrue(feedback.waitForNonExistence(timeout: 5)) }
             picker.buttons["完成"].tap()
             XCTAssertTrue(picker.waitForNonExistence(timeout: 5), app.debugDescription)
 
             openFieldPicker(more, picker: picker, in: app)
-            XCTAssertFalse(delete.exists)
+            XCTAssertFalse(updatedRow.exists)
             picker.buttons["取消"].tap()
             XCTAssertTrue(picker.waitForNonExistence(timeout: 5), app.debugDescription)
         }

@@ -85,26 +85,38 @@ struct SimpleStringSelectionView: View {
                             .foregroundStyle(.secondary)
                     } else {
                         ForEach(visibleOptions, id: \.self) { option in
-                            HStack {
-                                let isSelected = selectedItems.contains(option)
-                                Button {
-                                    toggleSelection(option)
-                                } label: {
-                                    HStack {
-                                        Text(option)
-                                        Spacer()
-                                        if isSelected {
-                                            Image(systemName: "checkmark")
-                                                .foregroundStyle(.blue)
-                                        }
+                            let isSelected = selectedItems.contains(option)
+                            Button {
+                                toggleSelection(option)
+                            } label: {
+                                HStack {
+                                    Text(option)
+                                    Spacer()
+                                    if isSelected {
+                                        Image(systemName: "checkmark").foregroundStyle(.blue)
                                     }
-                                    .frame(minHeight: 44)
-                                    .contentShape(Rectangle())
                                 }
-                                .buttonStyle(.plain)
-                                .accessibilityAddTraits(isSelected ? .isSelected : [])
+                                .frame(minHeight: 44)
+                                .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityAddTraits(isSelected ? .isSelected : [])
+                            .accessibilityIdentifier("wardrobe.field.option.\(option)")
+                            .swipeActions(edge: .trailing, allowsFullSwipe: false) {
+                                Button(role: .destructive) {
+                                    optionEdit = WardrobeFieldOptionEdit(option: option, showingDelete: true)
+                                } label: {
+                                    Label("删除".appLocalized, systemImage: "trash")
+                                }
+                                .accessibilityIdentifier("wardrobe.field.option.delete.\(option)")
 
-                                WardrobeFieldOptionButtons(option: option, edit: $optionEdit)
+                                Button {
+                                    optionEdit = WardrobeFieldOptionEdit(option: option, replacement: option, showingRename: true)
+                                } label: {
+                                    Label("编辑".appLocalized, systemImage: "pencil")
+                                }
+                                .tint(.orange)
+                                .accessibilityIdentifier("wardrobe.field.option.rename.\(option)")
                             }
                         }
                     }

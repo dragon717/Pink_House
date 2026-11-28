@@ -79,7 +79,7 @@ struct WardrobeStorageDrawer: View {
                                 let summary = summaries[category.id] ?? .init()
                                 Button { onSelect(category) } label: {
                                     HStack(spacing: 16) {
-                                        WardrobeStorageIcon(kind: category.icon, size: 45, imageFile: category.iconImageFile)
+                                        WardrobeStorageIcon(destination: category, size: 45)
                                         VStack(alignment: .leading, spacing: 5) {
                                             Text(category.title.appLocalized).font(.system(size: 17, weight: .medium))
                                             Text("\(summary.quantity)" + category.category.unit.appLocalized + (summary.statusCount > 0 ? " · \(summary.statusCount)条状态记录" : ""))

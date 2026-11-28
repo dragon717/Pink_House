@@ -33,6 +33,7 @@ nonisolated struct WardrobeStorageDestination: Identifiable, Hashable, Sendable 
     let category: WardrobeStorageCategory
     let icon: WardrobeStorageIconKind
     let iconImageFile: String?
+    let namedIcon: WardrobeStorageNamedIcon?
     let customID: UUID?
 
     init(_ category: WardrobeStorageCategory) {
@@ -40,15 +41,37 @@ nonisolated struct WardrobeStorageDestination: Identifiable, Hashable, Sendable 
         icon = WardrobeStorageIconKind(rawValue: category.rawValue) ?? .accessories
         customID = nil
         iconImageFile = nil
+        namedIcon = nil
     }
 
     init(custom: WardrobeStorageCustomCabinet) {
         id = "custom/" + custom.id.uuidString; title = custom.name
         category = custom.icon.style; icon = custom.icon; customID = custom.id
         iconImageFile = custom.displayedIconImageFile
+        namedIcon = custom.namedIcon
     }
 
     static let defaults: [Self] = WardrobeStorageCategory.defaultCategories.map(Self.init)
+}
+
+nonisolated struct WardrobeStorageNamedIcon: Codable, Hashable, Identifiable, Sendable {
+    enum Source: String, Codable, Sendable {
+        case tag, type
+
+        var title: String { self == .tag ? "标签" : "类型" }
+        var symbol: String { self == .tag ? "tag" : "tshirt" }
+    }
+
+    let source: Source
+    let name: String
+    var id: String { source.rawValue + "/" + name }
+
+    static func options(from names: [String], source: Source) -> [Self] {
+        Set(names.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) })
+            .filter { !$0.isEmpty }
+            .sorted { $0.localizedStandardCompare($1) == .orderedAscending }
+            .map { Self(source: source, name: $0) }
+    }
 }
 
 nonisolated struct WardrobeStorageCustomCabinet: Codable, Identifiable, Hashable, Sendable {
@@ -59,13 +82,15 @@ nonisolated struct WardrobeStorageCustomCabinet: Codable, Identifiable, Hashable
     var iconImageFile: String? = nil
     var tagID: UUID? = nil
     var prefersBuiltInIcon: Bool? = nil
+    // 图标记录选用时的名称，标签改名或删除后仍能显示。
+    var namedIcon: WardrobeStorageNamedIcon? = nil
 
     // 旧柜子有照片时继续显示照片，切换到内置图标时仍可保留该照片。
     var displayedIconImageFile: String? { prefersBuiltInIcon == true ? nil : iconImageFile }
 }
 
 nonisolated enum WardrobeStorageIconUpdate: Sendable {
-    case keep, useBuiltIn, useStoredPhoto, replace(Data)
+    case keep, useBuiltIn, useNamed(WardrobeStorageNamedIcon), useStoredPhoto, replace(Data)
 }
 
 /// Local display organization only. Clothing, photos and CloudKit models are unchanged.
@@ -146,7 +171,12 @@ final class WardrobeStorageSettings {
         do {
             switch iconUpdate {
             case .keep: break
-            case .useBuiltIn: updated[index].prefersBuiltInIcon = previousImage == nil ? nil : true
+            case .useBuiltIn:
+                updated[index].prefersBuiltInIcon = previousImage == nil ? nil : true
+                updated[index].namedIcon = nil
+            case .useNamed(let namedIcon):
+                updated[index].prefersBuiltInIcon = previousImage == nil ? nil : true
+                updated[index].namedIcon = namedIcon
             case .useStoredPhoto: updated[index].prefersBuiltInIcon = nil
             case .replace(let data):
                 let file = try iconStore.save(data)

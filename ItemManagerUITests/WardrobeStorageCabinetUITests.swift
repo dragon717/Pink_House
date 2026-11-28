@@ -98,6 +98,38 @@ final class WardrobeStorageCabinetUITests: XCTestCase {
         XCTAssertTrue(app.buttons["storage.custom.photo.select"].exists)
     }
 
+    func testExistingTypeCanBeSavedAsCabinetIcon() {
+        let app = launchStorage()
+        openDrawer(in: app)
+        app.buttons["storage.category.accessories"].tap()
+        let add = app.buttons["storage.cabinet.add"]
+        XCTAssertTrue(add.waitForExistence(timeout: 8), app.debugDescription)
+        add.tap()
+
+        let preview = app.descendants(matching: .any)["storage.custom.icon.preview"].firstMatch
+        XCTAssertTrue(preview.waitForExistence(timeout: 8))
+        let suggestedTypes = app.buttons["storage.custom.icon.types"]
+        if !suggestedTypes.isHittable { app.swipeUp() }
+        suggestedTypes.tap()
+        let jsk = app.buttons["storage.custom.icon.named.type/JSK"]
+        XCTAssertTrue(jsk.waitForExistence(timeout: 8), app.debugDescription)
+        jsk.tap()
+        XCTAssertTrue(preview.waitForExistence(timeout: 8), app.debugDescription)
+        XCTAssertEqual(preview.value as? String, "JSK")
+
+        let field = app.textFields["storage.custom.name"]
+        if !field.isHittable { app.swipeDown() }
+        field.tap()
+        field.typeText("TypeCabinet")
+        app.buttons["storage.custom.save"].tap()
+        let manage = app.buttons["管理柜子"]
+        XCTAssertTrue(manage.waitForExistence(timeout: 8))
+        manage.tap()
+        app.buttons["编辑柜子"].tap()
+        XCTAssertTrue(preview.waitForExistence(timeout: 8))
+        XCTAssertEqual(preview.value as? String, "JSK")
+    }
+
     private func launchStorage() -> XCUIApplication {
         continueAfterFailure = false
         let app = XCUIApplication()

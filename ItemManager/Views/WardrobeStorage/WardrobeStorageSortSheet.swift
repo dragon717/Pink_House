@@ -15,7 +15,7 @@ struct WardrobeStorageSortSheet: View {
             List {
                 ForEach(destinations) { cabinet in
                     HStack(spacing: 12) {
-                        WardrobeStorageIcon(kind: cabinet.icon, size: 40, imageFile: cabinet.iconImageFile)
+                        WardrobeStorageIcon(destination: cabinet, size: 40)
                             .accessibilityHidden(true)
                         Text(cabinet.title.appLocalized)
                     }

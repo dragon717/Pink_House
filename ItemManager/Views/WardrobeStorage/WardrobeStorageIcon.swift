@@ -8,6 +8,7 @@ struct WardrobeStorageIcon: View {
     var selected = false
     var imageFile: String? = nil
     var imageData: Data? = nil
+    var namedIcon: WardrobeStorageNamedIcon? = nil
     @Environment(\.wardrobeStoragePalette) private var palette
 
     var body: some View {
@@ -22,6 +23,18 @@ struct WardrobeStorageIcon: View {
                 Image(uiImage: customImage).resizable().scaledToFill()
                     .frame(width: size * 0.84, height: size * 0.84)
                     .clipShape(Circle())
+            } else if let namedIcon {
+                VStack(spacing: size * 0.045) {
+                    Image(systemName: namedIcon.source.symbol)
+                        .font(.system(size: size * 0.25, weight: .medium))
+                        .foregroundStyle(palette.accent.color)
+                    Text(namedIcon.name)
+                        .font(.system(size: size * 0.26, weight: .semibold))
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.65)
+                        .foregroundStyle(palette.primary.color)
+                }
+                .frame(width: size * 0.80)
             } else {
                 illustration
                     .padding(size * 0.04)
@@ -117,5 +130,12 @@ struct WardrobeStorageIcon: View {
                 let glint = Path(ellipseIn: CGRect(x: 76, y: 19, width: 5, height: 5))
                 context.fill(glint, with: .color(palette.gold.color))
             }
+    }
+}
+
+extension WardrobeStorageIcon {
+    init(destination: WardrobeStorageDestination, size: CGFloat, selected: Bool = false) {
+        self.init(kind: destination.icon, size: size, selected: selected,
+                  imageFile: destination.iconImageFile, namedIcon: destination.namedIcon)
     }
 }

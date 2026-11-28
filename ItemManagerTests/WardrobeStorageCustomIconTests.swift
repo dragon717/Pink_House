@@ -25,6 +25,32 @@ final class WardrobeStorageCustomIconTests: XCTestCase {
         if FileManager.default.fileExists(atPath: directory.path) { try FileManager.default.removeItem(at: directory) }
     }
 
+    func testNamedTagAndTypeIconsSurviveReloadAndKeepStoredPhoto() async throws {
+        let tag = Tag(name: "礼帽")
+        let typeIcon = WardrobeStorageNamedIcon(source: .type, name: "JSK")
+        let tagIcon = WardrobeStorageNamedIcon(source: .tag, name: tag.name)
+        XCTAssertEqual(WardrobeStorageNamedIcon.options(from: [" JSK ", "", "JSK"], source: .type), [typeIcon])
+        XCTAssertEqual(WardrobeStorageNamedIcon.options(from: [tag.name], source: .tag), [tagIcon])
+
+        let cabinet = try settings.saveCabinet(name: "收藏柜", icon: .hat, iconUpdate: .replace(fixture()), tagID: tag.id)
+        let id = try XCTUnwrap(cabinet.customID)
+        let photo = try XCTUnwrap(cabinet.iconImageFile)
+        let pickedTag = try settings.saveCabinet(id: id, name: cabinet.title, icon: .hat, iconUpdate: .useNamed(tagIcon), tagID: tag.id)
+        XCTAssertEqual(pickedTag.namedIcon, tagIcon)
+        XCTAssertNil(pickedTag.iconImageFile)
+        _ = try settings.saveCabinet(id: id, name: cabinet.title, icon: .hat, iconUpdate: .useNamed(typeIcon), tagID: tag.id)
+
+        let restored = WardrobeStorageSettings(defaults: defaults, iconStore: store)
+        XCTAssertEqual(restored.destinations.last?.namedIcon, typeIcon)
+        XCTAssertEqual(restored.cabinets.last?.tagID, tag.id)
+        XCTAssertNotNil(store.image(named: photo))
+        let restoredPhoto = try restored.saveCabinet(id: id, name: cabinet.title, icon: .hat, iconUpdate: .useStoredPhoto, tagID: tag.id)
+        XCTAssertEqual(restoredPhoto.iconImageFile, photo)
+        let preset = try restored.saveCabinet(id: id, name: cabinet.title, icon: .star, iconUpdate: .useBuiltIn, tagID: tag.id)
+        XCTAssertNil(preset.namedIcon)
+        XCTAssertEqual(preset.icon, .star)
+    }
+
     func testLegacyCabinetsWithoutImageFieldStillDecodeAndRetainMembers() throws {
         let id = UUID(), member = UUID()
         let legacy = """
