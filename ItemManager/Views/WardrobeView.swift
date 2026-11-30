@@ -1367,7 +1367,7 @@ struct WardrobeContentView: View {
 
     private func reorderableWardrobe<Content: View>(
         columns: Int,
-        @ViewBuilder content: ([Clothing], WardrobeGridDragActions) -> Content
+        @ViewBuilder content: @escaping ([Clothing], WardrobeGridDragActions) -> Content
     ) -> some View {
         let displayed = displayedEditableClothings
         let original = WardrobeDragOrder(ids: displayed.map(\.id), selection: selectedItemIDs)
