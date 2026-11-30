@@ -6,30 +6,23 @@ struct WardrobeGridDragActions {
     let moveBy: (UUID, Int) -> Void
 }
 
-struct WardrobeReorderHandle: View {
+private struct WardrobeItemDrag: ViewModifier {
     let id: UUID
-    let title: String
     let actions: WardrobeGridDragActions
 
-    var body: some View {
-        Image(systemName: "line.3.horizontal")
-            .font(.system(size: 14, weight: .semibold))
-            .foregroundStyle(.primary)
-            .frame(width: 30, height: 30)
-            .background(.regularMaterial, in: Circle())
-            .frame(width: 44, height: 44)
+    func body(content: Content) -> some View {
+        content
             .contentShape(Rectangle())
-            .onDrag { actions.begin(id) } preview: {
-                Label(title.isEmpty ? "未命名".appLocalized : title, systemImage: "hanger")
-                    .lineLimit(2)
-                    .font(.subheadline.weight(.semibold))
-                    .padding(12)
-                    .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12))
-            }
-            .accessibilityLabel("调整顺序".appLocalized)
-            .accessibilityIdentifier("wardrobe.reorder.\(id.uuidString)")
+            .wardrobeReorderTarget(id)
+            .onDrag { actions.begin(id) }
             .accessibilityAction(named: Text("上移".appLocalized)) { actions.moveBy(id, -1) }
             .accessibilityAction(named: Text("下移".appLocalized)) { actions.moveBy(id, 1) }
+    }
+}
+
+extension View {
+    func wardrobeItemDrag(_ id: UUID, actions: WardrobeGridDragActions) -> some View {
+        modifier(WardrobeItemDrag(id: id, actions: actions))
     }
 }
 

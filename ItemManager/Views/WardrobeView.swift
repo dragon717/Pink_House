@@ -1461,11 +1461,7 @@ struct WardrobeContentView: View {
         .accessibilityIdentifier("wardrobe.item.\(clothing.id.uuidString)")
 
         if let actions {
-            button
-                .overlay(alignment: .topLeading) {
-                    WardrobeReorderHandle(id: clothing.id, title: snapshot.name, actions: actions)
-                }
-                .wardrobeReorderTarget(clothing.id)
+            button.wardrobeItemDrag(clothing.id, actions: actions)
         } else if isSelectionMode {
             button
         } else {
@@ -2084,12 +2080,11 @@ struct WardrobeContentView: View {
             reorderableWardrobe(columns: 1) { displayed, actions in
                 listScrollBody(isEmpty: displayed.isEmpty) {
                     ForEach(displayed) { clothing in
-                        HStack(spacing: 0) {
-                            listRow(for: clothing)
-                            WardrobeReorderHandle(id: clothing.id, title: clothing.name, actions: actions)
-                        }
-                        .padding(.horizontal, 16)
-                        .wardrobeReorderTarget(clothing.id)
+                        listRow(for: clothing)
+                            .accessibilityElement(children: .combine)
+                            .accessibilityIdentifier("wardrobe.item.\(clothing.id.uuidString)")
+                            .wardrobeItemDrag(clothing.id, actions: actions)
+                            .padding(.horizontal, 16)
                     }
                 }
             }
@@ -2256,6 +2251,7 @@ struct WardrobeContentView: View {
             }
         }
         .buttonStyle(.plain)
+        .accessibilityIdentifier("wardrobe.item.\(clothing.id.uuidString)")
         // menu-perf: wardrobe list cell context menu
         .contextMenu {
             let _ = MenuPerfSignpost.contextMenuOpen("wardrobe.list_cell")
