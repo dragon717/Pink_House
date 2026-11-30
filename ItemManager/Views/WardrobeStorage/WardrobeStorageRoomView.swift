@@ -21,7 +21,6 @@ struct WardrobeStorageRoomView: View {
     @State private var showingAdd = false
     @State private var showingCabinetEditor = false
     @State private var showingContents = false
-    @State private var showingItemOrder = false
     @State private var inlineItemOrder: WardrobeStorageInlineItemOrder?
     @State private var cabinetToDelete: WardrobeStorageCustomCabinet?
     @State private var editingCabinet = false
@@ -202,7 +201,6 @@ struct WardrobeStorageRoomView: View {
         .sheet(isPresented: $showingCabinetEditor) {
             WardrobeStorageCabinetEditor(cabinet: editingCabinet ? customCabinet : nil) { selectedDestination = $0 }
         }
-        .sheet(isPresented: $showingItemOrder) { itemSortSheet }
         .sheet(isPresented: $showingContents, onDismiss: {
             if createAfterContents { createAfterContents = false; showingAdd = true }
         }) {
@@ -232,18 +230,16 @@ struct WardrobeStorageRoomView: View {
         return Menu {
             ForEach(SortOption.allCases) { option in
                 Button {
-                    if option != .custom {
-                        storageSettings.setItemSort(option, for: id)
-                    } else if category == .shoes {
+                    if option == .custom {
                         inlineItemOrder = WardrobeStorageInlineItemOrder(entries: order.manualDraft(from: displayed))
                     } else {
-                        showingItemOrder = true
+                        storageSettings.setItemSort(option, for: id)
                     }
                 } label: {
                     if current == option { Label(option.localizedTitle, systemImage: "checkmark") }
                     else { Text(option.localizedTitle) }
                 }
-                .disabled(option == .custom && category == .shoes && displayed.count < 2)
+                .disabled(option == .custom && displayed.count < 2)
             }
         } label: {
             Image(systemName: "arrow.up.arrow.down")
@@ -251,21 +247,6 @@ struct WardrobeStorageRoomView: View {
         .accessibilityLabel("排序".appLocalized)
         .accessibilityValue(current.localizedTitle)
         .accessibilityIdentifier("storage.item.sort")
-    }
-
-    private var itemSortSheet: some View {
-        let id = destination.id
-        let draft = storageSettings.itemOrder(for: id).manualDraft(from: allItems(in: id))
-        return WardrobeStorageSortSheet(items: draft, title: "调整顺序".appLocalized,
-                               saveIdentifier: "storage.item.sort.save", onSave: { storageSettings.setManualItemOrder($0, for: id) }) { item in
-            VStack(alignment: .leading, spacing: 4) {
-                Text(item.title)
-                if let clothing = item.clothing {
-                    let variants = [clothing.colors, clothing.sizes].filter { !$0.isEmpty }.joined(separator: " · ")
-                    if !variants.isEmpty { Text(variants).font(.caption).foregroundStyle(.secondary) }
-                }
-            }
-        }
     }
 
     private func allItems(in id: String) -> [WardrobeStorageEntry] {

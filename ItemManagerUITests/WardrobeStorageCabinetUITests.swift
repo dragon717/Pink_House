@@ -149,20 +149,18 @@ final class WardrobeStorageCabinetUITests: XCTestCase {
 
         sort.tap()
         app.buttons["自定义顺序"].tap()
-        let sheet = app.navigationBars["调整顺序"]
-        XCTAssertTrue(sheet.waitForExistence(timeout: 8), app.debugDescription)
-        let first = app.cells.containing(.staticText, identifier: "性能压测裙装 #4").firstMatch
-        let second = app.cells.containing(.staticText, identifier: "性能压测裙装 #8").firstMatch
-        second.coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.5))
-            .press(forDuration: 0.6, thenDragTo: first.coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.1)))
-        XCTAssertLessThan(second.frame.minY, first.frame.minY)
-        sheet.buttons["storage.item.sort.save"].tap()
-        XCTAssertTrue(sheet.waitForNonExistence(timeout: 8), app.debugDescription)
+        let done = app.buttons["storage.item.sort.done"]
+        XCTAssertTrue(done.waitForExistence(timeout: 8), app.debugDescription)
+        XCTAssertFalse(app.navigationBars["调整顺序"].exists)
+        drag(newer, to: older)
+        XCTAssertLessThan(newer.frame.minX, older.frame.minX)
+        done.tap()
+        XCTAssertTrue(sort.waitForExistence(timeout: 8), app.debugDescription)
         XCTAssertLessThan(newer.frame.minX, older.frame.minX)
     }
 
     func testShoesReorderOnTheCabinetAndListCards() {
-        let app = launchStorage(count: 8, seedShoes: true)
+        let app = launchStorage(count: 16, seedShoes: true)
         openDrawer(in: app)
         app.buttons["storage.category.shoes"].tap()
         let room = app.navigationBars["我的收纳柜"]
@@ -170,39 +168,42 @@ final class WardrobeStorageCabinetUITests: XCTestCase {
         XCTAssertTrue(sort.waitForExistence(timeout: 8), app.debugDescription)
 
         let older = app.buttons["性能压测裙装 #4"]
-        let newer = app.buttons["性能压测裙装 #8"]
+        let newer = app.buttons["性能压测裙装 #16"]
+        let next = app.buttons["性能压测裙装 #12"]
         XCTAssertTrue(older.waitForExistence(timeout: 8), app.debugDescription)
-        XCTAssertLessThan(newer.frame.minX, older.frame.minX)
+        XCTAssertLessThan(newer.frame.minY, older.frame.minY)
 
         sort.tap()
         app.buttons["自定义顺序"].tap()
         let done = room.buttons["storage.item.sort.done"]
         XCTAssertTrue(done.waitForExistence(timeout: 5), app.debugDescription)
         XCTAssertFalse(app.navigationBars["调整顺序"].exists)
-        let center = CGVector(dx: 0.5, dy: 0.5)
-        newer.coordinate(withNormalizedOffset: center)
-            .press(forDuration: 1, thenDragTo: older.coordinate(withNormalizedOffset: center),
-                   withVelocity: .slow, thenHoldForDuration: 0.3)
-        XCTAssertLessThan(older.frame.minX, newer.frame.minX)
+        drag(newer, to: older)
+        XCTAssertGreaterThan(newer.frame.minY, next.frame.minY)
         done.tap()
         XCTAssertTrue(sort.waitForExistence(timeout: 5))
 
         app.buttons["列表"].tap()
-        let olderLabel = app.staticTexts["性能压测裙装 #4"]
-        let newerLabel = app.staticTexts["性能压测裙装 #8"]
+        let firstLabel = app.staticTexts["性能压测裙装 #12"]
+        let newerLabel = app.staticTexts["性能压测裙装 #16"]
         XCTAssertTrue(newerLabel.waitForExistence(timeout: 5), app.debugDescription)
-        XCTAssertLessThan(olderLabel.frame.minX, newerLabel.frame.minX)
+        XCTAssertGreaterThan(newerLabel.frame.minY, firstLabel.frame.minY)
 
         sort.tap()
         app.buttons["自定义顺序"].tap()
         XCTAssertTrue(done.waitForExistence(timeout: 5))
-        olderLabel.coordinate(withNormalizedOffset: center)
-            .press(forDuration: 1, thenDragTo: newerLabel.coordinate(withNormalizedOffset: center),
-                   withVelocity: .slow, thenHoldForDuration: 0.3)
-        XCTAssertLessThan(newerLabel.frame.minX, olderLabel.frame.minX)
+        drag(newerLabel, to: firstLabel)
+        XCTAssertLessThan(newerLabel.frame.minX, firstLabel.frame.minX)
         room.buttons["storage.item.sort.cancel"].tap()
         XCTAssertTrue(sort.waitForExistence(timeout: 5))
-        XCTAssertLessThan(olderLabel.frame.minX, newerLabel.frame.minX)
+        XCTAssertGreaterThan(newerLabel.frame.minY, firstLabel.frame.minY)
+    }
+
+    private func drag(_ source: XCUIElement, to destination: XCUIElement) {
+        let center = CGVector(dx: 0.5, dy: 0.5)
+        source.coordinate(withNormalizedOffset: center)
+            .press(forDuration: 1, thenDragTo: destination.coordinate(withNormalizedOffset: center),
+                   withVelocity: .slow, thenHoldForDuration: 0.3)
     }
 
     private func launchStorage(count: Int = 2, seedShoes: Bool = false) -> XCUIApplication {

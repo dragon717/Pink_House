@@ -256,26 +256,27 @@ struct WardrobeStorageCabinet: View {
             ZStack {
                 // The complete shelf grid, carved posts and lighting never enter the scroll view.
                 backdrop(layout: layout)
-                ScrollView {
-                    LazyVStack(spacing: 0) {
-                        ForEach(0..<layout.rowCount(for: entries.count), id: \.self) { row in
-                            let start = min(row * 2, entries.count)
-                            let end = min(start + 2, entries.count)
-                            WardrobeStorageShelfContents(entries: Array(entries[start..<end]), width: layout.width,
-                                                         height: layout.shelfHeight, number: row + 1, showPrice: showPrice,
-                                                         inlineOrder: inlineOrder, onSelect: onSelect)
-                                .id(row)
+                WardrobeStorageReorderViewport(order: inlineOrder, scrollID: { index, _ in index / 2 }) {
+                    ScrollView {
+                        LazyVStack(spacing: 0) {
+                            ForEach(0..<layout.rowCount(for: entries.count), id: \.self) { row in
+                                let start = min(row * 2, entries.count)
+                                let end = min(start + 2, entries.count)
+                                WardrobeStorageShelfContents(entries: Array(entries[start..<end]), width: layout.width,
+                                                             height: layout.shelfHeight, number: row + 1, showPrice: showPrice,
+                                                             inlineOrder: inlineOrder, onSelect: onSelect)
+                                    .id(row)
+                            }
                         }
+                        .scrollTargetLayout()
+                        .frame(maxWidth: .infinity)
                     }
-                    .scrollTargetLayout()
-                    .frame(maxWidth: .infinity)
+                    .scrollIndicators(.hidden)
+                    .scrollTargetBehavior(.viewAligned)
+                    .defaultScrollAnchor(.top)
+                    .accessibilityIdentifier("storage.cabinet.shelves")
                 }
                 .frame(height: layout.viewportHeight)
-                .clipped()
-                .scrollIndicators(.hidden)
-                .scrollTargetBehavior(.viewAligned)
-                .defaultScrollAnchor(.top)
-                .accessibilityIdentifier("storage.cabinet.shelves")
             }
             .frame(width: layout.width, height: layout.viewportHeight)
             .clipped()
@@ -346,6 +347,12 @@ struct WardrobeStorageGrid: View {
 
     var body: some View {
         let entries = inlineOrder?.entries ?? self.entries
+        WardrobeStorageReorderViewport(order: inlineOrder, scrollID: { _, entry in entry.id }) {
+            grid(entries)
+        }
+    }
+
+    private func grid(_ entries: [WardrobeStorageEntry]) -> some View {
         ScrollView {
             LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)], spacing: 16) {
                 ForEach(entries) { entry in
