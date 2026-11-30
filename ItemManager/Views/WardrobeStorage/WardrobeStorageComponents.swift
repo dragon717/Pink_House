@@ -256,7 +256,9 @@ struct WardrobeStorageCabinet: View {
             ZStack {
                 // The complete shelf grid, carved posts and lighting never enter the scroll view.
                 backdrop(layout: layout)
-                WardrobeStorageReorderViewport(order: inlineOrder, scrollID: { index, _ in index / 2 }) {
+                WardrobeReorderViewport(ids: inlineOrder == nil ? [] : entries.map(\.id),
+                                        session: inlineOrder?.session, columns: 2, scrollID: { index, _ in index / 2 },
+                                        move: { inlineOrder?.move($0, to: $1) }) {
                     ScrollView {
                         LazyVStack(spacing: 0) {
                             ForEach(0..<layout.rowCount(for: entries.count), id: \.self) { row in
@@ -347,7 +349,9 @@ struct WardrobeStorageGrid: View {
 
     var body: some View {
         let entries = inlineOrder?.entries ?? self.entries
-        WardrobeStorageReorderViewport(order: inlineOrder, scrollID: { _, entry in entry.id }) {
+        WardrobeReorderViewport(ids: inlineOrder == nil ? [] : entries.map(\.id),
+                                session: inlineOrder?.session, columns: 2, scrollID: { _, id in id },
+                                move: { inlineOrder?.move($0, to: $1) }) {
             grid(entries)
         }
     }

@@ -74,16 +74,17 @@ final class WardrobeStorageSettingsTests: XCTestCase {
         XCTAssertEqual(merged, ["new", "third", "hidden", "first", "second"])
     }
 
-    func testInlineDragMovesToDistantPositionAndRejectsAnEarlierDrag() async {
+    func testInlineDragMovesToDistantPositionAndRejectsAnEarlierDrag() async throws {
         let clothings = (1...4).map { Clothing(name: String($0), types: "鞋") }
         let entries = WardrobeStorageInventory.entries(clothings: clothings)
         let draft = WardrobeStorageInlineItemOrder(entries: entries)
-        let discarded = draft.beginDrag(entries[1].id)
-        let active = draft.beginDrag(entries[0].id)
+        let discarded = draft.session.begin(entries[1].id)
+        let active = draft.session.begin(entries[0].id)
 
-        XCTAssertFalse(draft.finishDrag(at: entries[3].id, providers: [discarded]))
+        XCTAssertNil(draft.session.takeSource(from: [discarded]))
         XCTAssertEqual(draft.entries.map(\.title), ["1", "2", "3", "4"])
-        XCTAssertTrue(draft.finishDrag(at: entries[3].id, providers: [active]))
+        let source = try XCTUnwrap(draft.session.takeSource(from: [active]))
+        draft.move(source, to: entries[3].id)
         XCTAssertEqual(draft.entries.map(\.title), ["2", "3", "4", "1"])
     }
 

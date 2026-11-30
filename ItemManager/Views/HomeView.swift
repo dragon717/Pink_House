@@ -943,6 +943,8 @@ struct HomeView: View {
                 }
             }
         }
+        .accessibilityLabel("完成".appLocalized)
+        .accessibilityIdentifier("wardrobe.sort.done")
     }
     
     private var notificationButton: some View {
@@ -999,7 +1001,13 @@ struct HomeView: View {
         // menu-perf: wardrobe sort menu
         Menu {
             let _ = MenuPerfSignpost.menuContent("wardrobe.sort")
-            Picker("排序".appLocalized, selection: $sortOption) {
+            let selection = Binding(get: { sortOption }, set: { option in
+                sortOption = option
+                if option == .custom && selectedTab == .wardrobe {
+                    startWardrobeCustomSortEditing()
+                }
+            })
+            Picker("排序".appLocalized, selection: selection) {
                 ForEach(SortOption.allCases) { option in
                     Text(option.localizedTitle)
                         .themeSkinLegibleText(level: .inline, slot: .filterChip)

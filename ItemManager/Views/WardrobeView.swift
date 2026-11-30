@@ -352,14 +352,6 @@ enum WardrobeFilterEngine {
     }
 }
 
-struct WardrobeVisibleItemFramePreferenceKey: PreferenceKey {
-    static var defaultValue: [UUID: CGRect] = [:]
-
-    static func reduce(value: inout [UUID: CGRect], nextValue: () -> [UUID: CGRect]) {
-        value.merge(nextValue(), uniquingKeysWith: { _, new in new })
-    }
-}
-
 private final class WardrobeStatsAutoCollapseCoordinator {
     static let topThreshold: CGFloat = 16
     static let collapseThreshold: CGFloat = 88
@@ -742,70 +734,28 @@ struct WardrobeContentView: View {
     }
     
     @ViewBuilder
-    private func clothingItemView(clothing: Clothing, snapshot: WardrobeCellSnapshot, firstFilteredID: UUID?) -> some View {
+    private func clothingItemView(snapshot: WardrobeCellSnapshot) -> some View {
+        // 卡片输入使用值快照，顺序变化时可复用原有卡片和图片。
         if viewLayout == .grid6 {
-            attachVisibleItemFrameReporter(for: clothing) {
-                guideSelectionAnchor(for: clothing, firstFilteredID: firstFilteredID) {
-                    ClothingThumbnail(
-                        snapshot: snapshot,
-                        imageTargetSize: wardrobeCellImageTargetSize,
-                        themeInputs: wardrobeCellThemeInputs
-                    )
-                    // 性能优化：cell 输入均为值类型且 == 覆盖全部字段，
-                    // 用 .equatable() 让父视图刷新时跳过未变化 cell 的 body 重算
-                    .equatable()
-                }
-            }
-        } else {
-            attachVisibleItemFrameReporter(for: clothing) {
-                guideSelectionAnchor(for: clothing, firstFilteredID: firstFilteredID) {
-                    ClothingCard(
-                        snapshot: snapshot,
-                        showPrice: showPrice,
-                        showOriginalPrice: showOriginalPrice,
-                        wardrobeThemeDescriptor: wardrobeThemeDescriptor,
-                        imageTargetSize: wardrobeCellImageTargetSize,
-                        themeInputs: wardrobeCellThemeInputs
-                    )
-                    // 性能优化：cell 输入均为值类型且 == 覆盖全部字段，
-                    // 用 .equatable() 让父视图刷新时跳过未变化 cell 的 body 重算
-                    .equatable()
-                }
-            }
-        }
-    }
-
-    @ViewBuilder
-    private func attachVisibleItemFrameReporter<Content: View>(
-        for clothing: Clothing,
-        @ViewBuilder content: () -> Content
-    ) -> some View {
-        if isReorderTrackingEnabled {
-            content()
-                .background(visibleItemFrameReporter(for: clothing))
-        } else {
-            content()
-        }
-    }
-
-    private func visibleItemFrameReporter(for clothing: Clothing) -> some View {
-        GeometryReader { proxy in
-            Color.clear.preference(
-                key: WardrobeVisibleItemFramePreferenceKey.self,
-                value: [clothing.id: proxy.frame(in: .named("wardrobeViewport"))]
+            ClothingThumbnail(
+                snapshot: snapshot,
+                imageTargetSize: wardrobeCellImageTargetSize,
+                themeInputs: wardrobeCellThemeInputs
             )
+            .equatable()
+        } else {
+            ClothingCard(
+                snapshot: snapshot,
+                showPrice: showPrice,
+                showOriginalPrice: showOriginalPrice,
+                wardrobeThemeDescriptor: wardrobeThemeDescriptor,
+                imageTargetSize: wardrobeCellImageTargetSize,
+                themeInputs: wardrobeCellThemeInputs
+            )
+            .equatable()
         }
     }
 
-    @ViewBuilder
-    private func guideSelectionAnchor<Content: View>(for clothing: Clothing, firstFilteredID: UUID?, @ViewBuilder content: () -> Content) -> some View {
-        if clothing.id == firstFilteredID {
-            content()
-        } else {
-            content()
-        }
-    }
-    
     @ViewBuilder
     private func clothingRowView(clothing: Clothing) -> some View {
         let snapshot = cellSnapshot(for: clothing)
@@ -970,7 +920,6 @@ struct WardrobeContentView: View {
                 gridWardrobeView
             }
         }
-        .coordinateSpace(name: "wardrobeViewport")
         .containerAdaptiveColors(background: .ultraThinMaterial)
         .sheet(item: $itemToEdit) { clothing in
             NavigationStack {
@@ -1398,38 +1347,43 @@ struct WardrobeContentView: View {
     @ViewBuilder
     private var gridWardrobeView: some View {
         let filtered = filteredClothings
-        let firstID = filtered.first?.id
         let stats = statsSection
         if isReorderTrackingEnabled {
-            let displayed = displayedEditableClothings
-            let byID = Dictionary(uniqueKeysWithValues: displayed.map { ($0.id, $0) })
-            let original = WardrobeDragOrder(ids: displayed.map(\.id), selection: selectedItemIDs)
-            WardrobeReorderGrid(original: original, selection: selectedItemIDs, edgeScrolling: isEditing) { order in
-                replaceVisibleOrder(order.applying(to: displayed))
-            } content: { order, actions in
+            reorderableWardrobe(columns: gridColumns.count) { displayed, actions in
                 gridScrollBody(isEmpty: displayed.isEmpty, stats: stats) {
-                    ForEach(order, id: \.self) { id in
-                        ZStack {
-                            if let clothing = byID[id] {
-                                wardrobeGridCell(for: clothing, firstFilteredID: firstID, actions: actions)
-                            }
-                        }
+                    ForEach(displayed) { clothing in
+                        wardrobeGridCell(for: clothing, actions: actions)
                     }
                 }
             }
         } else {
             gridScrollBody(isEmpty: filtered.isEmpty, stats: stats) {
                 ForEach(filtered) { clothing in
-                    wardrobeGridCell(for: clothing, firstFilteredID: firstID, actions: nil)
+                    wardrobeGridCell(for: clothing, actions: nil)
                 }
             }
+        }
+    }
+
+    private func reorderableWardrobe<Content: View>(
+        columns: Int,
+        @ViewBuilder content: ([Clothing], WardrobeGridDragActions) -> Content
+    ) -> some View {
+        let displayed = displayedEditableClothings
+        let original = WardrobeDragOrder(ids: displayed.map(\.id), selection: selectedItemIDs)
+        let accent = MagicThemeDesignSystem.palette(themeManager: themeManager, colorScheme: colorScheme).accent
+        return WardrobeReorderGrid(original: original, selection: selectedItemIDs, columns: columns,
+                                   statsHeight: statsVisibleHeight, highlightColor: accent) { order in
+            replaceVisibleOrder(order.applying(to: displayed))
+        } content: { actions in
+            content(displayed, actions)
         }
     }
 
     private func gridScrollBody(isEmpty: Bool, stats: some View, @ViewBuilder rows: () -> some View) -> some View {
         ZStack(alignment: .top) {
             ScrollView {
-                statsScrollObserver()
+                statsScrollObserver().id(WardrobeReorderAnchor.top)
                 LazyVGrid(columns: gridColumns, spacing: viewLayout == .grid6 ? 2 : 16, content: rows)
                 .padding(.horizontal, gridHorizontalPadding)
                 .padding(.top, statsContentReservedHeight + 8)
@@ -1478,10 +1432,10 @@ struct WardrobeContentView: View {
     }
 
     @ViewBuilder
-    private func wardrobeGridCell(for clothing: Clothing, firstFilteredID: UUID?, actions: WardrobeGridDragActions?) -> some View {
+    private func wardrobeGridCell(for clothing: Clothing, actions: WardrobeGridDragActions?) -> some View {
         let snapshot = cellSnapshot(for: clothing)
         let cell = ZStack(alignment: .topTrailing) {
-            clothingItemView(clothing: clothing, snapshot: snapshot, firstFilteredID: firstFilteredID)
+            clothingItemView(snapshot: snapshot)
 
             if isSelectionMode {
                 Image(systemName: selectedItemIDs.contains(clothing.id) ? "checkmark.circle.fill" : "circle")
@@ -1507,7 +1461,11 @@ struct WardrobeContentView: View {
         .accessibilityIdentifier("wardrobe.item.\(clothing.id.uuidString)")
 
         if let actions {
-            button.wardrobeReorderGesture(for: clothing.id, actions: actions)
+            button
+                .overlay(alignment: .topLeading) {
+                    WardrobeReorderHandle(id: clothing.id, title: snapshot.name, actions: actions)
+                }
+                .wardrobeReorderTarget(clothing.id)
         } else if isSelectionMode {
             button
         } else {
@@ -2051,17 +2009,6 @@ struct WardrobeContentView: View {
         .accessibilityHidden(true)
     }
 
-    private var editableListStatsSpacer: some View {
-        VStack(spacing: 0) {
-            statsScrollObserver()
-            Color.clear
-                .frame(height: statsContentReservedHeight + 8)
-        }
-        .listRowInsets(EdgeInsets())
-        .listRowBackground(Color.clear)
-        .listRowSeparator(.hidden)
-    }
-
     private func handleStatsScrollDistance(_ scrollDistance: CGFloat) {
         statsAutoCollapseCoordinator.handleScrollDistance(
             scrollDistance,
@@ -2131,54 +2078,41 @@ struct WardrobeContentView: View {
         }
     }
 
+    @ViewBuilder
     private var listView: some View {
-        Group {
-            if isEditing {
-                editableListView
-            } else {
-                lazyListView
-            }
-        }
-    }
-
-    private var editableListView: some View {
-        ZStack(alignment: .top) {
-            List {
-                editableListStatsSpacer
-                if displayedEditableClothings.isEmpty {
-                    wardrobeEmptyState
-                        .listRowInsets(EdgeInsets(top: 12, leading: 0, bottom: 20, trailing: 0))
-                        .listRowBackground(Color.clear)
-                        .listRowSeparator(.hidden)
-                } else {
-                    listContent
+        if isEditing {
+            reorderableWardrobe(columns: 1) { displayed, actions in
+                listScrollBody(isEmpty: displayed.isEmpty) {
+                    ForEach(displayed) { clothing in
+                        HStack(spacing: 0) {
+                            listRow(for: clothing)
+                            WardrobeReorderHandle(id: clothing.id, title: clothing.name, actions: actions)
+                        }
+                        .padding(.horizontal, 16)
+                        .wardrobeReorderTarget(clothing.id)
+                    }
                 }
             }
-            .listStyle(.plain)
-            .scrollContentBackground(.hidden)
-            .environment(\.editMode, .constant(isEditing ? .active : .inactive))
-
-            statsSection
-                .frame(height: listStatsReservedHeight, alignment: .top)
-                .padding(.horizontal, gridHorizontalPadding)
-                .zIndex(1)
+        } else {
+            let filtered = filteredClothings
+            listScrollBody(isEmpty: filtered.isEmpty) {
+                ForEach(filtered) { clothing in
+                    listRow(for: clothing)
+                        .padding(.horizontal, 16)
+                }
+            }
         }
     }
 
-    private var lazyListView: some View {
+    private func listScrollBody(isEmpty: Bool, @ViewBuilder rows: () -> some View) -> some View {
         ZStack(alignment: .top) {
             ScrollView {
-                statsScrollObserver()
-
+                statsScrollObserver().id(WardrobeReorderAnchor.top)
                 LazyVStack(spacing: 0) {
-                    if filteredClothings.isEmpty {
-                        wardrobeEmptyState
-                            .padding(.top, 18)
+                    if isEmpty {
+                        wardrobeEmptyState.padding(.top, 18)
                     } else {
-                        ForEach(filteredClothings) { clothing in
-                            listRow(for: clothing)
-                                .padding(.horizontal, 16)
-                        }
+                        rows()
                     }
                 }
                 .padding(.top, statsContentReservedHeight + 8)
@@ -2190,19 +2124,6 @@ struct WardrobeContentView: View {
                 .frame(height: listStatsReservedHeight, alignment: .top)
                 .padding(.horizontal, gridHorizontalPadding)
                 .zIndex(1)
-        }
-    }
-
-    private var listContent: some View {
-        ForEach(isEditing ? displayedEditableClothings : filteredClothings) { clothing in
-            listRow(for: clothing)
-        }
-        .onMove { from, to in
-            if isEditing {
-                var visible = displayedEditableClothings
-                visible.move(fromOffsets: from, toOffset: to)
-                replaceVisibleOrder(visible)
-            }
         }
     }
 
@@ -2296,9 +2217,6 @@ struct WardrobeContentView: View {
                 normalRow(for: clothing)
             }
         }
-        .listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 0, trailing: 16))
-        .listRowBackground(Color.clear)
-        .listRowSeparator(.hidden)
     }
 
     private func editingRow(for clothing: Clothing) -> some View {

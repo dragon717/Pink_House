@@ -35,9 +35,14 @@ final class WardrobeScrollingPerformanceTests: XCTestCase {
             return a.midY > b.midY
         }
         XCTAssertFalse(firstFollowsSecond())
-        first.press(forDuration: 1, thenDragTo: second, withVelocity: .slow, thenHoldForDuration: 0.3)
+        let id = try XCTUnwrap(first.identifier.split(separator: ".").last)
+        let handle = app.descendants(matching: .any)["wardrobe.reorder.\(id)"].firstMatch
+        XCTAssertTrue(handle.isHittable)
+        handle.press(forDuration: 1, thenDragTo: second, withVelocity: .slow, thenHoldForDuration: 0.3)
         let swapped = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in firstFollowsSecond() }, object: nil)
         XCTAssertEqual(XCTWaiter.wait(for: [swapped], timeout: 8), .completed)
+        app.buttons["wardrobe.sort.done"].tap()
+        XCTAssertTrue(firstFollowsSecond())
     }
 
     @MainActor
