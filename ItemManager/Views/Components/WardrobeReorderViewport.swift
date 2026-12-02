@@ -13,7 +13,6 @@ final class WardrobeReorderSession<ID: Hashable> {
         source = id
         self.token = token
         let provider = NSItemProvider()
-        provider.suggestedName = token
         provider.registerDataRepresentation(for: .plainText, visibility: .ownProcess) { completion in
             completion(Data(token.utf8), nil)
             return nil
@@ -21,10 +20,23 @@ final class WardrobeReorderSession<ID: Hashable> {
         return provider
     }
 
-    func takeSource(from providers: [NSItemProvider]) -> ID? {
-        guard let token, providers.contains(where: { $0.suggestedName == token }) else { return nil }
-        defer { cancel() }
-        return source
+    func receiveDrop(from providers: [NSItemProvider], completion: @escaping @MainActor (ID?) -> Void) -> Bool {
+        let type = UTType.plainText.identifier
+        guard let token, let provider = providers.first(where: { $0.hasItemConformingToTypeIdentifier(type) }) else { return false }
+        // 系统转交拖放对象时可能重建 NSItemProvider，来源以注册的数据为准。
+        provider.loadDataRepresentation(forTypeIdentifier: type) { [weak self] data, _ in
+            let received = data.flatMap { String(data: $0, encoding: .utf8) }
+            Task { @MainActor in
+                guard let self, self.token == token, received == token else {
+                    completion(nil)
+                    return
+                }
+                let source = self.source
+                self.cancel()
+                completion(source)
+            }
+        }
+        return true
     }
 
     func cancel() {
@@ -202,10 +214,11 @@ private struct WardrobeReorderDrop<ID: Hashable>: DropDelegate {
 
     func performDrop(info: DropInfo) -> Bool {
         defer { state.reset() }
-        guard let source = session?.takeSource(from: info.itemProviders(for: [.plainText])),
+        guard let session,
               bounds.contains(info.location),
               let target = state.target(at: info.location, in: bounds)?.key else { return false }
-        move(source, target)
-        return true
+        return session.receiveDrop(from: info.itemProviders(for: [.plainText])) { source in
+            if let source { move(source, target) }
+        }
     }
 }

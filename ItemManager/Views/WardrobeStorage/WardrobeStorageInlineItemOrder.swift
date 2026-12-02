@@ -32,21 +32,11 @@ final class WardrobeStorageInlineItemOrder {
 struct WardrobeStorageItemReordering: ViewModifier {
     let id: String
     let order: WardrobeStorageInlineItemOrder?
-    @Environment(\.wardrobeStoragePalette) private var palette
 
     func body(content: Content) -> some View {
         if let order {
             content
-                .overlay(alignment: .topLeading) {
-                    Image(systemName: "line.3.horizontal")
-                        .font(.system(size: 12, weight: .semibold))
-                        .foregroundStyle(palette.primary.color)
-                        .padding(6)
-                        .background(palette.label.color, in: Circle())
-                        .padding(4)
-                        .allowsHitTesting(false)
-                        .accessibilityHidden(true)
-                }
+                .contentShape(Rectangle())
                 .wardrobeReorderTarget(id)
                 .onDrag { order.session.begin(id) }
                 .accessibilityAction(named: Text("上移".appLocalized)) { order.move(id, by: -1) }

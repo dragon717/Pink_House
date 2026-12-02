@@ -80,10 +80,20 @@ final class WardrobeStorageSettingsTests: XCTestCase {
         let draft = WardrobeStorageInlineItemOrder(entries: entries)
         let discarded = draft.session.begin(entries[1].id)
         let active = draft.session.begin(entries[0].id)
+        active.suggestedName = "系统生成的预览名称"
 
-        XCTAssertNil(draft.session.takeSource(from: [discarded]))
+        func receive(_ provider: NSItemProvider) async -> String? {
+            await withCheckedContinuation { continuation in
+                if !draft.session.receiveDrop(from: [provider], completion: { continuation.resume(returning: $0) }) {
+                    continuation.resume(returning: nil)
+                }
+            }
+        }
+        let rejected = await receive(discarded)
+        XCTAssertNil(rejected)
         XCTAssertEqual(draft.entries.map(\.title), ["1", "2", "3", "4"])
-        let source = try XCTUnwrap(draft.session.takeSource(from: [active]))
+        let accepted = await receive(active)
+        let source = try XCTUnwrap(accepted)
         draft.move(source, to: entries[3].id)
         XCTAssertEqual(draft.entries.map(\.title), ["2", "3", "4", "1"])
     }
