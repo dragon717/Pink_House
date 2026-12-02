@@ -50,16 +50,19 @@ final class WardrobeReorderSession<ID: Hashable> {
 private struct WardrobeReorderTarget<ID: Hashable>: ViewModifier {
     let id: ID
     @Environment(\.wardrobeReorderSpace) private var space
+    @Environment(\.wardrobeReorderLiftedCard) private var liftedCard
 
     func body(content: Content) -> some View {
-        content.background {
-            if let space {
-                GeometryReader { geometry in
-                    Color.clear.preference(key: WardrobeReorderCardFrames<ID>.self,
-                                           value: [id: geometry.frame(in: .named(space))])
+        content
+            .opacity(liftedCard == AnyHashable(id) ? WardrobeReorderLiftStyle.placeholderOpacity : 1)
+            .background {
+                if let space {
+                    GeometryReader { geometry in
+                        Color.clear.preference(key: WardrobeReorderCardFrames<ID>.self,
+                                               value: [id: geometry.frame(in: .named(space))])
+                    }
                 }
             }
-        }
     }
 }
 
@@ -71,6 +74,7 @@ extension View {
 
 private extension EnvironmentValues {
     @Entry var wardrobeReorderSpace: Namespace.ID? = nil
+    @Entry var wardrobeReorderLiftedCard: AnyHashable? = nil
 }
 
 extension EnvironmentValues {
@@ -80,6 +84,7 @@ extension EnvironmentValues {
 struct WardrobeReorderTouchActions {
     let location: (UIGestureRecognizer) -> CGPoint?
     let begin: (CGPoint) -> Bool
+    let cancel: () -> Void
     let update: (UIGestureRecognizer.State, CGPoint) -> Void
 }
 
@@ -100,7 +105,10 @@ final class WardrobeReorderTouchGesture: NSObject, UIGestureRecognizerDelegate {
 
     func attach(to scrollView: UIScrollView?) {
         guard self.scrollView !== scrollView else { return }
-        self.scrollView?.removeGestureRecognizer(recognizer)
+        if let previousScrollView = self.scrollView {
+            actions.cancel()
+            previousScrollView.removeGestureRecognizer(recognizer)
+        }
         self.scrollView = scrollView
         if let scrollView {
             scrollView.addGestureRecognizer(recognizer)
@@ -126,6 +134,7 @@ final class WardrobeReorderTouchGesture: NSObject, UIGestureRecognizerDelegate {
     @objc private func handlePress(_ recognizer: UILongPressGestureRecognizer) {
         guard let point = actions.location(recognizer) else {
             Self.trace("touch phase \(recognizer.state.rawValue) has no viewport location")
+            actions.cancel()
             return
         }
         if recognizer.state != .changed { Self.trace("touch phase \(recognizer.state.rawValue) at \(point)") }
@@ -142,26 +151,78 @@ final class WardrobeReorderTouchGesture: NSObject, UIGestureRecognizerDelegate {
     }
 }
 
-private final class WardrobeReorderCoordinateSpace {
+private enum WardrobeReorderLiftStyle {
+    static let placeholderOpacity = 0.26
+    static let scale: CGFloat = 1.05
+    static let rise: CGFloat = 9
+    static let cornerRadius: CGFloat = 12
+    static let shadowRadius: CGFloat = 10
+    static let shadowOpacity: Float = 0.29
+    static let duration: TimeInterval = 0.16
+}
+
+private final class WardrobeReorderTouchOverlay {
     weak var view: UIView?
+    private var preview: (view: UIView, grabOffset: CGPoint)?
 
     func location(of recognizer: UIGestureRecognizer) -> CGPoint? {
         guard let view, let window = view.window, recognizer.view?.window === window else { return nil }
         return recognizer.location(in: view)
     }
+
+    func lift(_ frame: CGRect, grabbedAt origin: CGPoint, reduceMotion: Bool) -> Bool {
+        clearPreview()
+        guard !frame.isEmpty, let view, let window = view.window,
+              let snapshot = window.resizableSnapshotView(from: view.convert(frame, to: window),
+                                                          afterScreenUpdates: false, withCapInsets: .zero) else { return false }
+
+        // 抬起时只截取一次原卡片。后续移动只更新预览位置，避免重绘衣橱内容。
+        let raised = UIView(frame: frame)
+        raised.isUserInteractionEnabled = false
+        raised.accessibilityElementsHidden = true
+        snapshot.frame = raised.bounds
+        snapshot.layer.cornerRadius = WardrobeReorderLiftStyle.cornerRadius
+        snapshot.clipsToBounds = true
+        raised.addSubview(snapshot)
+        raised.layer.shadowPath = UIBezierPath(roundedRect: raised.bounds, cornerRadius: WardrobeReorderLiftStyle.cornerRadius).cgPath
+        raised.layer.shadowOffset = CGSize(width: 0, height: WardrobeReorderLiftStyle.rise)
+        raised.layer.shadowRadius = WardrobeReorderLiftStyle.shadowRadius
+        raised.layer.shadowOpacity = WardrobeReorderLiftStyle.shadowOpacity
+        view.addSubview(raised)
+        let rise = reduceMotion ? 0 : WardrobeReorderLiftStyle.rise
+        preview = (raised, CGPoint(x: frame.midX - origin.x, y: frame.midY - origin.y - rise))
+        if !reduceMotion {
+            let scale = WardrobeReorderLiftStyle.scale
+            UIView.animate(withDuration: WardrobeReorderLiftStyle.duration) {
+                raised.transform = CGAffineTransform(scaleX: scale, y: scale)
+            }
+        }
+        return true
+    }
+
+    func movePreview(to point: CGPoint) {
+        guard let preview else { return }
+        preview.view.center = CGPoint(x: point.x + preview.grabOffset.x, y: point.y + preview.grabOffset.y)
+    }
+
+    func clearPreview() {
+        preview?.view.removeFromSuperview()
+        preview = nil
+    }
 }
 
-private struct WardrobeReorderCoordinateView: UIViewRepresentable {
-    let coordinates: WardrobeReorderCoordinateSpace
+private struct WardrobeReorderTouchOverlayView: UIViewRepresentable {
+    let overlay: WardrobeReorderTouchOverlay
 
     func makeUIView(context: Context) -> UIView {
         let view = UIView()
         view.isUserInteractionEnabled = false
+        view.accessibilityElementsHidden = true
         return view
     }
 
     func updateUIView(_ uiView: UIView, context: Context) {
-        coordinates.view = uiView
+        overlay.view = uiView
     }
 }
 
@@ -186,8 +247,9 @@ struct WardrobeReorderViewport<ID: Hashable, Content: View>: View {
     @ViewBuilder let content: () -> Content
     @Namespace private var space
     @Environment(\.wardrobeStoragePalette) private var palette
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var drop = WardrobeReorderDropState<ID>()
-    @State private var touchCoordinates = WardrobeReorderCoordinateSpace()
+    @State private var touchOverlay = WardrobeReorderTouchOverlay()
 
     var body: some View {
         GeometryReader { geometry in
@@ -200,6 +262,7 @@ struct WardrobeReorderViewport<ID: Hashable, Content: View>: View {
                 }
                 content()
                     .environment(\.wardrobeReorderSpace, reordersWithTouch || session != nil ? space : nil)
+                    .environment(\.wardrobeReorderLiftedCard, drop.liftedCard.map(AnyHashable.init))
                     .environment(\.wardrobeReorderTouch, reordersWithTouch ? touchReorder(in: bounds, scroll: scroll) : nil)
                     .contentShape(Rectangle())
                     .onPreferenceChange(WardrobeReorderCardFrames<ID>.self) { drop.updateFrames($0, in: bounds) }
@@ -215,34 +278,50 @@ struct WardrobeReorderViewport<ID: Hashable, Content: View>: View {
                                 .accessibilityHidden(true)
                         }
                     }
-                    .background {
-                        if reordersWithTouch { WardrobeReorderCoordinateView(coordinates: touchCoordinates) }
+                    .overlay {
+                        if reordersWithTouch {
+                            WardrobeReorderTouchOverlayView(overlay: touchOverlay)
+                                .allowsHitTesting(false)
+                                .accessibilityHidden(true)
+                        }
                     }
                     .coordinateSpace(name: space)
             }
         }
         .clipped()
         .onChange(of: session == nil) { drop.reset() }
-        .onChange(of: ids) { session?.cancel(); drop.reset() }
-        .onDisappear { drop.resetTouch() }
+        .onChange(of: ids) {
+            session?.cancel()
+            if let pickup = drop.touchPickup, !ids.contains(pickup.id) {
+                finishTouch()
+            } else {
+                drop.reset()
+            }
+        }
+        .onDisappear { finishTouch() }
     }
 
     private func touchReorder(in bounds: CGRect, scroll: @escaping (Int, ID, UnitPoint) -> Void) -> WardrobeReorderTouchActions {
         let begin: (CGPoint) -> Bool = { point in
             // 开始回调送达时，手指可能已经移到另一件商品上。用长按成立时的落点锁定来源。
-            drop.touchSource = drop.card(at: point, in: bounds)
-            return drop.touchSource != nil
+            drop.touchPickup = drop.card(at: point, in: bounds).map { (id: $0.key, frame: $0.value, point: point) }
+            return drop.touchPickup != nil
         }
-        return WardrobeReorderTouchActions(location: touchCoordinates.location, begin: begin) { phase, point in
+        return WardrobeReorderTouchActions(location: touchOverlay.location, begin: begin, cancel: finishTouch) { phase, point in
             switch phase {
             case .began, .changed:
-                guard drop.touchSource != nil else { return }
+                guard let pickup = drop.touchPickup else { return }
+                if phase == .began,
+                   touchOverlay.lift(pickup.frame.intersection(bounds), grabbedAt: pickup.point, reduceMotion: reduceMotion) {
+                    drop.liftedCard = pickup.id
+                }
+                touchOverlay.movePreview(to: point)
                 drop.update(at: point, in: bounds, ids: ids, columns: columns,
-                            isDragging: { [weak drop] in drop?.touchSource != nil }, scroll: scroll)
+                            isDragging: { [weak drop] in drop?.touchPickup != nil }, scroll: scroll)
             case .ended:
-                defer { drop.resetTouch() }
+                defer { finishTouch() }
                 // 衣橱内重排直接用松手坐标提交，系统拖放投递中断时也能完成换位。
-                guard let source = drop.touchSource, bounds.contains(point),
+                guard let source = drop.touchPickup?.id, bounds.contains(point),
                       let target = drop.target(at: point, in: bounds)?.key else {
                     WardrobeReorderTouchGesture.trace("release outside reorderable cards, bounds: \(bounds)")
                     return
@@ -250,11 +329,16 @@ struct WardrobeReorderViewport<ID: Hashable, Content: View>: View {
                 WardrobeReorderTouchGesture.trace("release resolved, original card: \(source == target)")
                 move(source, target)
             case .cancelled, .failed:
-                drop.resetTouch()
+                finishTouch()
             default:
                 break
             }
         }
+    }
+
+    private func finishTouch() {
+        touchOverlay.clearPreview()
+        drop.resetTouch()
     }
 }
 
@@ -263,15 +347,16 @@ struct WardrobeReorderViewport<ID: Hashable, Content: View>: View {
 private final class WardrobeReorderDropState<ID: Hashable> {
     private enum Edge { case top, bottom }
     private(set) var highlight: CGRect?
+    var liftedCard: ID?
     @ObservationIgnored private var frames: [ID: CGRect] = [:]
     @ObservationIgnored private var location: CGPoint?
     @ObservationIgnored private var edge: Edge?
     @ObservationIgnored private var scrollTask: Task<Void, Never>?
-    @ObservationIgnored var touchSource: ID?
+    @ObservationIgnored var touchPickup: (id: ID, frame: CGRect, point: CGPoint)?
 
-    func card(at point: CGPoint, in bounds: CGRect) -> ID? {
+    func card(at point: CGPoint, in bounds: CGRect) -> (key: ID, value: CGRect)? {
         guard bounds.contains(point) else { return nil }
-        return frames.first { $0.value.contains(point) }?.key
+        return frames.first { $0.value.contains(point) }
     }
 
     func updateFrames(_ frames: [ID: CGRect], in bounds: CGRect) {
@@ -327,7 +412,8 @@ private final class WardrobeReorderDropState<ID: Hashable> {
     }
 
     func resetTouch() {
-        touchSource = nil
+        touchPickup = nil
+        liftedCard = nil
         reset()
     }
 }
