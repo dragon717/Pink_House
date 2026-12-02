@@ -409,10 +409,8 @@ struct ShopCatalogWardrobeMergeView: View {
             product: product, store: store, selectedColor: choice.color).first
         let asset = imageID.flatMap { store.asset(id: $0) }
         return VStack(alignment: .leading, spacing: 5) {
-            ShopCatalogAssetImage(reference: asset?.originalURL ?? imageID, mediaKey: asset?.mediaKey)
-                .aspectRatio(3 / 4, contentMode: .fill)
-                .frame(width: 74)
-                .clipShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
+            ShopCatalogProductThumbnail(reference: asset?.originalURL ?? imageID, mediaKey: asset?.mediaKey,
+                                        width: 74, cornerRadius: 9, store: store)
             Text(product.name)
                 .font(.system(size: 11))
                 .foregroundStyle(themeManager.primaryTextColor)

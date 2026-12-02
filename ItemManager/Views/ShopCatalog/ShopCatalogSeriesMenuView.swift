@@ -220,10 +220,8 @@ struct ShopCatalogSeriesMenuView: View {
                     viewerProduct = p
                 }
             } label: {
-                ShopCatalogAssetImage(reference: imageReference(for: p))
-                    .aspectRatio(3 / 4, contentMode: .fill)
-                    .frame(width: 96)
-                    .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                ShopCatalogProductThumbnail(reference: imageReference(for: p),
+                                            width: 96, cornerRadius: 10, store: store)
             }
             .buttonStyle(.plain)
             .accessibilityLabel("查看大图")
