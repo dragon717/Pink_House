@@ -413,6 +413,7 @@ private final class WardrobeStatsAutoCollapseCoordinator {
 }
 
 struct ScrollViewThresholdObserver: UIViewRepresentable {
+    @Environment(\.wardrobeReorderTouch) private var reorderTouch
     var onScroll: (CGFloat) -> Void
 
     func makeCoordinator() -> Coordinator {
@@ -428,12 +429,14 @@ struct ScrollViewThresholdObserver: UIViewRepresentable {
 
     func updateUIView(_ uiView: UIView, context: Context) {
         context.coordinator.onScroll = onScroll
+        context.coordinator.setReorderTouch(reorderTouch)
         DispatchQueue.main.async {
             context.coordinator.attachIfNeeded(from: uiView)
         }
     }
 
     static func dismantleUIView(_ uiView: UIView, coordinator: Coordinator) {
+        coordinator.setReorderTouch(nil)
         coordinator.detach()
     }
 
@@ -448,9 +451,25 @@ struct ScrollViewThresholdObserver: UIViewRepresentable {
         private weak var scrollView: UIScrollView?
         private var observation: NSKeyValueObservation?
         private var lastEmittedDistance: CGFloat?
+        private var reorderGesture: WardrobeReorderTouchGesture?
 
         init(onScroll: @escaping (CGFloat) -> Void) {
             self.onScroll = onScroll
+        }
+
+        func setReorderTouch(_ actions: WardrobeReorderTouchActions?) {
+            if let actions {
+                if let reorderGesture {
+                    reorderGesture.actions = actions
+                } else {
+                    let gesture = WardrobeReorderTouchGesture(actions: actions)
+                    gesture.attach(to: scrollView)
+                    reorderGesture = gesture
+                }
+            } else {
+                reorderGesture?.attach(to: nil)
+                reorderGesture = nil
+            }
         }
 
         func attachIfNeeded(from view: UIView) {
@@ -464,6 +483,7 @@ struct ScrollViewThresholdObserver: UIViewRepresentable {
 
             detach()
             scrollView = discoveredScrollView
+            reorderGesture?.attach(to: discoveredScrollView)
             observation = discoveredScrollView.observe(\.contentOffset, options: [.new]) { [weak self, weak discoveredScrollView] _, _ in
                 guard let self, let discoveredScrollView else { return }
                 if Thread.isMainThread {
@@ -478,6 +498,7 @@ struct ScrollViewThresholdObserver: UIViewRepresentable {
         }
 
         func detach() {
+            reorderGesture?.attach(to: nil)
             observation?.invalidate()
             observation = nil
             scrollView = nil
@@ -1460,7 +1481,12 @@ struct WardrobeContentView: View {
         .contentShape(Rectangle())
         .accessibilityIdentifier("wardrobe.item.\(clothing.id.uuidString)")
 
-        if let actions {
+        if let actions, isEditing, !isSelectionMode {
+            cell
+                .accessibilityElement(children: .combine)
+                .accessibilityIdentifier("wardrobe.item.\(clothing.id.uuidString)")
+                .wardrobeItemDrag(clothing.id, actions: actions)
+        } else if let actions {
             button.wardrobeItemDrag(clothing.id, actions: actions)
         } else if isSelectionMode {
             button

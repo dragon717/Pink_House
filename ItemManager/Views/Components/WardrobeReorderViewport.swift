@@ -1,4 +1,6 @@
+import OSLog
 import SwiftUI
+import UIKit
 import UniformTypeIdentifiers
 
 @MainActor
@@ -71,6 +73,98 @@ private extension EnvironmentValues {
     @Entry var wardrobeReorderSpace: Namespace.ID? = nil
 }
 
+extension EnvironmentValues {
+    @Entry var wardrobeReorderTouch: WardrobeReorderTouchActions? = nil
+}
+
+struct WardrobeReorderTouchActions {
+    let location: (UIGestureRecognizer) -> CGPoint?
+    let begin: (CGPoint) -> Bool
+    let update: (UIGestureRecognizer.State, CGPoint) -> Void
+}
+
+/// 长按和滑动交给同一个 UIScrollView 仲裁，避免两套 SwiftUI 手势同时处理一根手指。
+final class WardrobeReorderTouchGesture: NSObject, UIGestureRecognizerDelegate {
+    var actions: WardrobeReorderTouchActions
+    private weak var scrollView: UIScrollView?
+    private lazy var recognizer: UILongPressGestureRecognizer = {
+        let recognizer = UILongPressGestureRecognizer(target: self, action: #selector(handlePress(_:)))
+        recognizer.minimumPressDuration = 0.35
+        recognizer.delegate = self
+        return recognizer
+    }()
+
+    init(actions: WardrobeReorderTouchActions) {
+        self.actions = actions
+    }
+
+    func attach(to scrollView: UIScrollView?) {
+        guard self.scrollView !== scrollView else { return }
+        self.scrollView?.removeGestureRecognizer(recognizer)
+        self.scrollView = scrollView
+        if let scrollView {
+            scrollView.addGestureRecognizer(recognizer)
+            Self.trace("touch recognizer attached")
+        }
+    }
+
+    func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
+        guard let point = actions.location(gestureRecognizer) else {
+            Self.trace("long press has no viewport location")
+            return false
+        }
+        let canBegin = actions.begin(point)
+        Self.trace("long press at \(point), card hit: \(canBegin)")
+        return canBegin
+    }
+
+    func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldBeRequiredToFailBy other: UIGestureRecognizer) -> Bool {
+        // 普通滑动移出长按容差后交给滚动，长按已成立时由排序手势接管。
+        other === scrollView?.panGestureRecognizer
+    }
+
+    @objc private func handlePress(_ recognizer: UILongPressGestureRecognizer) {
+        guard let point = actions.location(recognizer) else {
+            Self.trace("touch phase \(recognizer.state.rawValue) has no viewport location")
+            return
+        }
+        if recognizer.state != .changed { Self.trace("touch phase \(recognizer.state.rawValue) at \(point)") }
+        actions.update(recognizer.state, point)
+    }
+
+    fileprivate static func trace(_ message: @autoclosure () -> String) {
+        #if DEBUG && targetEnvironment(simulator)
+        if CommandLine.arguments.contains("--in-memory-wardrobe-perf") {
+            let event = message()
+            Logger(subsystem: "bugod2.ItemManager", category: "WardrobeDrag").notice("\(event, privacy: .public)")
+        }
+        #endif
+    }
+}
+
+private final class WardrobeReorderCoordinateSpace {
+    weak var view: UIView?
+
+    func location(of recognizer: UIGestureRecognizer) -> CGPoint? {
+        guard let view, let window = view.window, recognizer.view?.window === window else { return nil }
+        return recognizer.location(in: view)
+    }
+}
+
+private struct WardrobeReorderCoordinateView: UIViewRepresentable {
+    let coordinates: WardrobeReorderCoordinateSpace
+
+    func makeUIView(context: Context) -> UIView {
+        let view = UIView()
+        view.isUserInteractionEnabled = false
+        return view
+    }
+
+    func updateUIView(_ uiView: UIView, context: Context) {
+        coordinates.view = uiView
+    }
+}
+
 private struct WardrobeReorderCardFrames<ID: Hashable>: PreferenceKey {
     static var defaultValue: [ID: CGRect] { [:] }
 
@@ -83,6 +177,7 @@ struct WardrobeReorderViewport<ID: Hashable, Content: View>: View {
     let ids: [ID]
     let session: WardrobeReorderSession<ID>?
     let columns: Int
+    var reordersWithTouch = false
     var topInset: CGFloat = 0
     var topAnchor: AnyHashable? = nil
     var highlightColor: Color? = nil
@@ -92,23 +187,24 @@ struct WardrobeReorderViewport<ID: Hashable, Content: View>: View {
     @Namespace private var space
     @Environment(\.wardrobeStoragePalette) private var palette
     @State private var drop = WardrobeReorderDropState<ID>()
+    @State private var touchCoordinates = WardrobeReorderCoordinateSpace()
 
     var body: some View {
         GeometryReader { geometry in
             let inset = min(topInset, geometry.size.height)
             let bounds = CGRect(x: 0, y: inset, width: geometry.size.width, height: geometry.size.height - inset)
             ScrollViewReader { proxy in
+                let scroll: (Int, ID, UnitPoint) -> Void = { index, id, anchor in
+                    let target = index == 0 && anchor == .top ? topAnchor ?? scrollID(index, id) : scrollID(index, id)
+                    proxy.scrollTo(target, anchor: anchor)
+                }
                 content()
-                    .coordinateSpace(name: space)
-                    .environment(\.wardrobeReorderSpace, session == nil ? nil : space)
+                    .environment(\.wardrobeReorderSpace, reordersWithTouch || session != nil ? space : nil)
+                    .environment(\.wardrobeReorderTouch, reordersWithTouch ? touchReorder(in: bounds, scroll: scroll) : nil)
                     .contentShape(Rectangle())
                     .onPreferenceChange(WardrobeReorderCardFrames<ID>.self) { drop.updateFrames($0, in: bounds) }
                     .onDrop(of: session == nil ? [] : [.plainText], delegate: WardrobeReorderDrop(
-                        ids: ids, session: session, columns: columns, state: drop, bounds: bounds,
-                        scroll: { index, id, anchor in
-                            let target = index == 0 && anchor == .top ? topAnchor ?? scrollID(index, id) : scrollID(index, id)
-                            proxy.scrollTo(target, anchor: anchor)
-                        }, move: move))
+                        ids: ids, session: session, columns: columns, state: drop, bounds: bounds, scroll: scroll, move: move))
                     .overlay(alignment: .topLeading) {
                         if let frame = drop.highlight {
                             RoundedRectangle(cornerRadius: 12)
@@ -119,12 +215,46 @@ struct WardrobeReorderViewport<ID: Hashable, Content: View>: View {
                                 .accessibilityHidden(true)
                         }
                     }
+                    .background {
+                        if reordersWithTouch { WardrobeReorderCoordinateView(coordinates: touchCoordinates) }
+                    }
+                    .coordinateSpace(name: space)
             }
         }
         .clipped()
         .onChange(of: session == nil) { drop.reset() }
         .onChange(of: ids) { session?.cancel(); drop.reset() }
-        .onDisappear { drop.reset() }
+        .onDisappear { drop.resetTouch() }
+    }
+
+    private func touchReorder(in bounds: CGRect, scroll: @escaping (Int, ID, UnitPoint) -> Void) -> WardrobeReorderTouchActions {
+        let begin: (CGPoint) -> Bool = { point in
+            // 开始回调送达时，手指可能已经移到另一件商品上。用长按成立时的落点锁定来源。
+            drop.touchSource = drop.card(at: point, in: bounds)
+            return drop.touchSource != nil
+        }
+        return WardrobeReorderTouchActions(location: touchCoordinates.location, begin: begin) { phase, point in
+            switch phase {
+            case .began, .changed:
+                guard drop.touchSource != nil else { return }
+                drop.update(at: point, in: bounds, ids: ids, columns: columns,
+                            isDragging: { [weak drop] in drop?.touchSource != nil }, scroll: scroll)
+            case .ended:
+                defer { drop.resetTouch() }
+                // 衣橱内重排直接用松手坐标提交，系统拖放投递中断时也能完成换位。
+                guard let source = drop.touchSource, bounds.contains(point),
+                      let target = drop.target(at: point, in: bounds)?.key else {
+                    WardrobeReorderTouchGesture.trace("release outside reorderable cards, bounds: \(bounds)")
+                    return
+                }
+                WardrobeReorderTouchGesture.trace("release resolved, original card: \(source == target)")
+                move(source, target)
+            case .cancelled, .failed:
+                drop.resetTouch()
+            default:
+                break
+            }
+        }
     }
 }
 
@@ -137,6 +267,12 @@ private final class WardrobeReorderDropState<ID: Hashable> {
     @ObservationIgnored private var location: CGPoint?
     @ObservationIgnored private var edge: Edge?
     @ObservationIgnored private var scrollTask: Task<Void, Never>?
+    @ObservationIgnored var touchSource: ID?
+
+    func card(at point: CGPoint, in bounds: CGRect) -> ID? {
+        guard bounds.contains(point) else { return nil }
+        return frames.first { $0.value.contains(point) }?.key
+    }
 
     func updateFrames(_ frames: [ID: CGRect], in bounds: CGRect) {
         self.frames = frames
@@ -155,7 +291,7 @@ private final class WardrobeReorderDropState<ID: Hashable> {
         return dx * dx + dy * dy
     }
 
-    func update(at point: CGPoint, in bounds: CGRect, ids: [ID], columns: Int, session: WardrobeReorderSession<ID>,
+    func update(at point: CGPoint, in bounds: CGRect, ids: [ID], columns: Int, isDragging: @escaping () -> Bool,
                 scroll: @escaping (Int, ID, UnitPoint) -> Void) {
         guard bounds.contains(point) else { reset(); return }
         location = point
@@ -170,7 +306,7 @@ private final class WardrobeReorderDropState<ID: Hashable> {
             var previousIndex: Int?
             while !Task.isCancelled {
                 try? await Task.sleep(for: .milliseconds(220))
-                guard !Task.isCancelled, let self, session.isDragging else { return }
+                guard !Task.isCancelled, let self, isDragging() else { return }
                 let isVisible: (ID) -> Bool = { self.frames[$0]?.intersects(bounds) == true }
                 let visibleIndex = newEdge == .top ? ids.firstIndex(where: isVisible) : ids.lastIndex(where: isVisible)
                 guard let visibleIndex else { continue }
@@ -189,6 +325,11 @@ private final class WardrobeReorderDropState<ID: Hashable> {
         scrollTask?.cancel()
         scrollTask = nil
     }
+
+    func resetTouch() {
+        touchSource = nil
+        reset()
+    }
 }
 
 private struct WardrobeReorderDrop<ID: Hashable>: DropDelegate {
@@ -206,7 +347,8 @@ private struct WardrobeReorderDrop<ID: Hashable>: DropDelegate {
 
     func dropUpdated(info: DropInfo) -> DropProposal? {
         guard let session else { return DropProposal(operation: .cancel) }
-        state.update(at: info.location, in: bounds, ids: ids, columns: columns, session: session, scroll: scroll)
+        state.update(at: info.location, in: bounds, ids: ids, columns: columns,
+                     isDragging: { session.isDragging }, scroll: scroll)
         return DropProposal(operation: bounds.contains(info.location) ? .move : .cancel)
     }
 

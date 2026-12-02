@@ -2,7 +2,6 @@ import SwiftUI
 import OSLog
 
 struct WardrobeGridDragActions {
-    let begin: (UUID) -> NSItemProvider
     let moveBy: (UUID, Int) -> Void
 }
 
@@ -14,7 +13,6 @@ private struct WardrobeItemDrag: ViewModifier {
         content
             .contentShape(Rectangle())
             .wardrobeReorderTarget(id)
-            .onDrag { actions.begin(id) }
             .accessibilityAction(named: Text("上移".appLocalized)) { actions.moveBy(id, -1) }
             .accessibilityAction(named: Text("下移".appLocalized)) { actions.moveBy(id, 1) }
     }
@@ -36,21 +34,12 @@ struct WardrobeReorderGrid<Content: View>: View {
     let highlightColor: Color
     let commit: (WardrobeDragOrder<UUID>) -> Void
     @ViewBuilder let content: (WardrobeGridDragActions) -> Content
-    @State private var session = WardrobeReorderSession<UUID>()
-
     var body: some View {
-        WardrobeReorderViewport(ids: original.ids, session: session, columns: columns, topInset: statsHeight,
+        WardrobeReorderViewport(ids: original.ids, session: nil, columns: columns, reordersWithTouch: true, topInset: statsHeight,
                                 topAnchor: WardrobeReorderAnchor.top, highlightColor: highlightColor,
                                 scrollID: { _, id in id }, move: move) {
-            content(WardrobeGridDragActions(begin: begin, moveBy: moveBy))
+            content(WardrobeGridDragActions(moveBy: moveBy))
         }
-        .onChange(of: selection) { session.cancel() }
-        .onDisappear { session.cancel() }
-    }
-
-    private func begin(_ id: UUID) -> NSItemProvider {
-        trace("began")
-        return session.begin(id)
     }
 
     private func moveBy(_ id: UUID, _ offset: Int) {

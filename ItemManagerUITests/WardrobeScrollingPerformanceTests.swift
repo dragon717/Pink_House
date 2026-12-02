@@ -34,8 +34,8 @@ final class WardrobeScrollingPerformanceTests: XCTestCase {
     @MainActor
     private func verifyLongPressMovesDress(layout: String) throws {
         let app = try launchWardrobe(layout: layout, customOrder: true, count: 16)
-        app.buttons["wardrobe.moreActions"].tap()
-        app.buttons["调整顺序"].tap()
+        enterReorderMode(in: app)
+        let done = app.buttons["wardrobe.sort.done"]
         let items = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH %@", "wardrobe.item."))
         let first = items.matching(NSPredicate(format: "label MATCHES %@", ".*性能压测裙装 #3([^0-9].*)?")).firstMatch
         let second = items.matching(NSPredicate(format: "label MATCHES %@", ".*性能压测裙装 #5([^0-9].*)?")).firstMatch
@@ -46,13 +46,44 @@ final class WardrobeScrollingPerformanceTests: XCTestCase {
             return a.midY > b.midY
         }
         XCTAssertFalse(firstFollowsSecond())
-        first.press(forDuration: 1, thenDragTo: second, withVelocity: .slow, thenHoldForDuration: 0.3)
+        let center = CGVector(dx: 0.5, dy: 0.5)
+        first.coordinate(withNormalizedOffset: center).press(forDuration: 0.8,
+            thenDragTo: second.coordinate(withNormalizedOffset: center), withVelocity: .default, thenHoldForDuration: 0)
         let swapped = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in firstFollowsSecond() }, object: nil)
         XCTAssertEqual(XCTWaiter.wait(for: [swapped], timeout: 8), .completed)
-        let done = app.buttons["wardrobe.sort.done"]
         done.tap()
         XCTAssertTrue(done.waitForNonExistence(timeout: 5))
         XCTAssertTrue(firstFollowsSecond())
+        enterReorderMode(in: app)
+        XCTAssertTrue(firstFollowsSecond())
+        let previousPosition = first.frame.midY
+        let viewport = app.scrollViews.firstMatch
+        let swipeStart = viewport.coordinate(withNormalizedOffset: CGVector(dx: 0.48, dy: 0.75))
+        let swipeEnd = viewport.coordinate(withNormalizedOffset: CGVector(dx: 0.48, dy: 0.40))
+        swipeStart.press(forDuration: 0, thenDragTo: swipeEnd, withVelocity: .fast, thenHoldForDuration: 0)
+        XCTAssertTrue(done.exists)
+        if first.exists {
+            XCTAssertLessThan(first.frame.midY, previousPosition - 30)
+        }
+    }
+
+    @MainActor
+    private func enterReorderMode(in app: XCUIApplication) {
+        let more = app.buttons["wardrobe.moreActions"]
+        let reorder = app.buttons["调整顺序"]
+        let done = app.buttons["wardrobe.sort.done"]
+        for _ in 0..<2 {
+            if !reorder.exists { more.tap() }
+            guard reorder.waitForExistence(timeout: 4) else { continue }
+            reorder.tap()
+            if done.waitForExistence(timeout: 5) { return }
+        }
+        // 排序菜单和「调整顺序」都使用同一个衣橱排序入口。
+        app.navigationBars.buttons["排序"].firstMatch.tap()
+        let custom = app.buttons["自定义顺序"].firstMatch
+        if custom.waitForExistence(timeout: 4) { custom.tap() }
+        if done.waitForExistence(timeout: 5) { return }
+        XCTAssertTrue(done.exists, app.debugDescription)
     }
 
     @MainActor
