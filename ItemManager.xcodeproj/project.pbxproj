@@ -13,7 +13,7 @@
 		A27A00000000000000000013 /* PinkHouseWatchWidgets.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = A27A00000000000000000004 /* PinkHouseWatchWidgets.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		A27A00000000000000000020 /* ItemManager/Services/WatchWardrobeSnapshot.swift in Sources */ = {isa = PBXBuildFile; fileRef = A27A0000000000000000001F /* ItemManager/Services/WatchWardrobeSnapshot.swift */; };
 		A27A00000000000000000021 /* ItemManager/Services/WatchWardrobeSnapshot.swift in Sources */ = {isa = PBXBuildFile; fileRef = A27A0000000000000000001F /* ItemManager/Services/WatchWardrobeSnapshot.swift */; };
-		A27A00000000000000000022 /* DialView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A27A00000000000000000023 /* DialView.swift */; };
+		A27A00000000000000000022 /* PinkHouseWatch/DialView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A27A00000000000000000023 /* PinkHouseWatch/DialView.swift */; };
 		A280DB932F443697002CBC10 /* GoogleGenerativeAI in Frameworks */ = {isa = PBXBuildFile; productRef = A280DB922F443697002CBC10 /* GoogleGenerativeAI */; };
 		A2AE59C32F1EB85300B4B6EB /* WidgetKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = A2AE59C22F1EB85300B4B6EB /* WidgetKit.framework */; };
 		A2AE59C52F1EB85300B4B6EB /* SwiftUI.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = A2AE59C42F1EB85300B4B6EB /* SwiftUI.framework */; };
@@ -124,7 +124,7 @@
 		A27A00000000000000000003 /* PinkHouseWatch.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = PinkHouseWatch.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		A27A00000000000000000004 /* PinkHouseWatchWidgets.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = PinkHouseWatchWidgets.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		A27A0000000000000000001F /* ItemManager/Services/WatchWardrobeSnapshot.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ItemManager/Services/WatchWardrobeSnapshot.swift; sourceTree = SOURCE_ROOT; };
-		A27A00000000000000000023 /* DialView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PinkHouseWatch/DialView.swift; sourceTree = SOURCE_ROOT; };
+		A27A00000000000000000023 /* PinkHouseWatch/DialView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PinkHouseWatch/DialView.swift; sourceTree = SOURCE_ROOT; };
 		A2AE58732F19377500B4B6EB /* ItemManager.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = ItemManager.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		A2AE58842F19377600B4B6EB /* ItemManagerTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = ItemManagerTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		A2AE588E2F19377600B4B6EB /* ItemManagerUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = ItemManagerUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -305,6 +305,7 @@
 			isa = PBXGroup;
 			children = (
 				A27A0000000000000000001F /* ItemManager/Services/WatchWardrobeSnapshot.swift */,
+				A27A00000000000000000023 /* PinkHouseWatch/DialView.swift */,
 			);
 			name = "Recovered References";
 			sourceTree = "<group>";
@@ -730,7 +731,7 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				A27A00000000000000000022 /* DialView.swift in Sources */,
+				A27A00000000000000000022 /* PinkHouseWatch/DialView.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -846,7 +847,7 @@
 					"@executable_path/Frameworks",
 					"@executable_path/../../Frameworks",
 				);
-				MARKETING_VERSION = 8.0.17;
+				MARKETING_VERSION = 8.0.18;
 				PRODUCT_BUNDLE_IDENTIFIER = bugod2.ItemManager.watchkitapp;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				REGISTER_APP_GROUPS = YES;
@@ -879,7 +880,7 @@
 					"@executable_path/Frameworks",
 					"@executable_path/../../Frameworks",
 				);
-				MARKETING_VERSION = 8.0.17;
+				MARKETING_VERSION = 8.0.18;
 				PRODUCT_BUNDLE_IDENTIFIER = bugod2.ItemManager.watchkitapp;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				REGISTER_APP_GROUPS = YES;
@@ -910,7 +911,7 @@
 					"@executable_path/Frameworks",
 					"@executable_path/../../Frameworks",
 				);
-				MARKETING_VERSION = 8.0.17;
+				MARKETING_VERSION = 8.0.18;
 				PRODUCT_BUNDLE_IDENTIFIER = bugod2.ItemManager.watchkitapp.Widget;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				REGISTER_APP_GROUPS = YES;
@@ -941,7 +942,7 @@
 					"@executable_path/Frameworks",
 					"@executable_path/../../Frameworks",
 				);
-				MARKETING_VERSION = 8.0.17;
+				MARKETING_VERSION = 8.0.18;
 				PRODUCT_BUNDLE_IDENTIFIER = bugod2.ItemManager.watchkitapp.Widget;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				REGISTER_APP_GROUPS = YES;
@@ -1000,7 +1001,7 @@
 				LD_RUNPATH_SEARCH_PATHS = "@executable_path/Frameworks";
 				"LD_RUNPATH_SEARCH_PATHS[sdk=macosx*]" = "@executable_path/../Frameworks";
 				MACOSX_DEPLOYMENT_TARGET = 26.2;
-				MARKETING_VERSION = 8.0.17;
+				MARKETING_VERSION = 8.0.18;
 				PRODUCT_BUNDLE_IDENTIFIER = bugod2.ItemManager;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				REGISTER_APP_GROUPS = YES;
@@ -1062,7 +1063,7 @@
 				LD_RUNPATH_SEARCH_PATHS = "@executable_path/Frameworks";
 				"LD_RUNPATH_SEARCH_PATHS[sdk=macosx*]" = "@executable_path/../Frameworks";
 				MACOSX_DEPLOYMENT_TARGET = 26.2;
-				MARKETING_VERSION = 8.0.17;
+				MARKETING_VERSION = 8.0.18;
 				PRODUCT_BUNDLE_IDENTIFIER = bugod2.ItemManager;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				REGISTER_APP_GROUPS = YES;
@@ -1315,7 +1316,7 @@
 					"@executable_path/Frameworks",
 					"@executable_path/../../Frameworks",
 				);
-				MARKETING_VERSION = 8.0.17;
+				MARKETING_VERSION = 8.0.18;
 				PRODUCT_BUNDLE_IDENTIFIER = bugod2.ItemManager.Widget;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = iphoneos;
@@ -1346,7 +1347,7 @@
 					"@executable_path/Frameworks",
 					"@executable_path/../../Frameworks",
 				);
-				MARKETING_VERSION = 8.0.17;
+				MARKETING_VERSION = 8.0.18;
 				PRODUCT_BUNDLE_IDENTIFIER = bugod2.ItemManager.Widget;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = iphoneos;

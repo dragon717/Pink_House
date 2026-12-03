@@ -102,7 +102,10 @@ struct ItemManagerApp: App {
     var body: some Scene {
         WindowGroup {
             #if DEBUG && targetEnvironment(simulator)
-            if CommandLine.arguments.contains("--in-memory-wardrobe-perf") {
+            if ProcessInfo.processInfo.arguments.contains("-watch-editor-preview") {
+                WatchDialEditor(previewLayout: WatchDialLayout(palette: .rose))
+                    .environment(\.locale, Locale(identifier: "zh_CN"))
+            } else if CommandLine.arguments.contains("--in-memory-wardrobe-perf") {
                 WardrobePerformanceEntry()
                     .environment(themeManager)
                     .environment(calendarThemeManager)
@@ -119,12 +122,12 @@ struct ItemManagerApp: App {
     }
 
     private var appContent: some View {
-        MainContentView()
-            .environment(themeManager)
-            .environment(calendarThemeManager)
-            .environment(languageManager)
-            .environment(\.locale, languageManager.locale)
-            .tint(themeManager.accentTextColor)
+            MainContentView()
+                .environment(themeManager)
+                .environment(calendarThemeManager)
+                .environment(languageManager)
+                .environment(\.locale, languageManager.locale)
+                .tint(themeManager.accentTextColor)
     }
 }
 
@@ -144,6 +147,9 @@ struct MainContentView: View {
     @State private var pendingFirstLaunchGuideAfterCheckIn = false
     @StateObject private var guideManager = AppFirstLaunchGuideManager.shared
     @StateObject private var migrationManager = SwiftDataMigrationManager.shared
+    @StateObject private var shortcutNavigation = PinkHouseIntentNavigation.shared
+    @State private var shortcutPage: PinkHousePage?
+    @State private var lastShortcutNavigationAt: Date?
     private let launchLogger = AppLogger.category("LaunchFlow")
     
     var body: some View {
@@ -153,6 +159,7 @@ struct MainContentView: View {
                     .floatingPetHidden(.launchPresentation, isActive: showSplash || !hasCompletedLaunchPresentation)
                     .floatingPetHidden(.migrationOverlay, isActive: migrationManager.isMigrating)
                     .floatingPetHidden(.presentationActive, isActive: showDailyCheckIn)
+                    .floatingPetHidden(.presentationActive, isActive: shortcutPage != nil)
                     .zIndex(0)
             } else {
                 Color.clear
@@ -188,6 +195,14 @@ struct MainContentView: View {
         }
         .sheet(isPresented: $showDailyCheckIn) {
             DailyCheckInView()
+        }
+        .sheet(item: $shortcutPage) { page in
+            PinkHouseShortcutPage(page: page)
+        }
+        .onChange(of: readyShortcutID, initial: true) { _, id in
+            guard let id, let destination = shortcutNavigation.take(id: id) else { return }
+            lastShortcutNavigationAt = Date()
+            presentShortcut(destination)
         }
         .onAppear {
             guard !didStartLaunchFlow else { return }
@@ -346,6 +361,40 @@ struct MainContentView: View {
     }
     
     @MainActor
+    private var readyShortcutID: UUID? {
+        guard scenePhase == .active, hasMountedPrimaryInterface, hasCompletedLaunchPresentation,
+              !migrationManager.isMigrating, !showDailyCheckIn, shortcutPage == nil else { return nil }
+        return shortcutNavigation.pending?.id
+    }
+
+    @MainActor
+    private func presentShortcut(_ destination: PinkHouseIntentNavigation.Destination) {
+        guard !ClothingEditDraftManager.shared.hasActiveEditor else { return }
+        switch destination {
+        case .page(let page):
+            guard (try? page.checkAccess()) != nil else { return }
+            if let feature = page.feature {
+                TabNavigationManager.shared.navigate(to: feature)
+            } else if page == .dailyCheckIn {
+                markDailyCheckInAutoShownToday()
+                showDailyCheckIn = true
+            } else {
+                shortcutPage = page
+            }
+        case .wardrobe(let action):
+            guard (try? PinkHouseIntentAccess.require(.wardrobe)) != nil else { return }
+            TabNavigationManager.shared.navigate(to: .wardrobe(.wardrobe))
+            TabNavigationManager.shared.pendingWardrobeIntent = action
+        }
+    }
+
+    @MainActor
+    private var isHandlingShortcutNavigation: Bool {
+        shortcutNavigation.pending != nil || shortcutPage != nil ||
+            (lastShortcutNavigationAt.map { Date().timeIntervalSince($0) < 2 } ?? false)
+    }
+
+    @MainActor
     private func completeLaunchPresentationIfNeeded(trigger: String) {
         guard !hasCompletedLaunchPresentation else { return }
         hasCompletedLaunchPresentation = true
@@ -358,6 +407,7 @@ struct MainContentView: View {
         
         Task { @MainActor in
             try? await Task.sleep(nanoseconds: 300_000_000) // 等待 0.3 秒确保动画完成
+            guard !isHandlingShortcutNavigation else { return }
             if guideManager.shouldShowGuide && !DailyCheckInManager.shared.hasCheckedInToday {
                 pendingFirstLaunchGuideAfterCheckIn = true
                 checkAndShowDailyCheckIn()
@@ -432,6 +482,7 @@ struct MainContentView: View {
     
     // MARK: - 检查并显示每日打卡
     private func checkAndShowDailyCheckIn() {
+        guard !isHandlingShortcutNavigation else { return }
         guard !showDailyCheckIn else { return }
         guard !hasAutoShownDailyCheckInToday() else { return }
         // 服装创建/编辑 sheet 正在展示时，不自动弹每日打卡，避免抢占 sheet 导致草稿视图重建。
@@ -442,6 +493,7 @@ struct MainContentView: View {
             // 延迟一点显示，让主界面先加载完成
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
                 guard !showDailyCheckIn, !DailyCheckInManager.shared.hasCheckedInToday else { return }
+                guard !isHandlingShortcutNavigation else { return }
                 guard !hasAutoShownDailyCheckInToday() else { return }
                 guard !ClothingEditDraftManager.shared.hasActiveEditor else { return }
                 markDailyCheckInAutoShownToday()

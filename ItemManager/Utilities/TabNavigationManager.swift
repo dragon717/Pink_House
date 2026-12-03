@@ -30,6 +30,7 @@ class TabNavigationManager: ObservableObject {
     @Published var navigateToSmallWorld: SmallWorldDestination?
     @Published var navigateToClothingID: UUID?
     @Published var pendingWardrobeCreationDraft: ClothingEditDraft?
+    @Published var pendingWardrobeIntent: PinkHouseIntentNavigation.WardrobeAction?
     /// 开售提醒深链：待打开的店家上新商品 ID（时光馆 Tab 4 栈内压入商品详情）
     @Published var pendingShopCatalogProductID: String?
     
@@ -129,6 +130,7 @@ class TabNavigationManager: ObservableObject {
         navigateToSmallWorld = nil
         navigateToClothingID = nil
         pendingWardrobeCreationDraft = nil
+        pendingWardrobeIntent = nil
         pendingShopCatalogProductID = nil
     }
 }

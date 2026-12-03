@@ -679,6 +679,29 @@ struct HomeView: View {
                 guard let draft else { return }
                 presentWardrobeManualCreate(prefilledWith: draft)
             }
+            .task(id: (isRoutePageActive && selectedTab == .wardrobe) ? tabNavigationManager.pendingWardrobeIntent : nil) {
+                guard isRoutePageActive, selectedTab == .wardrobe,
+                      let action = tabNavigationManager.pendingWardrobeIntent else { return }
+                tabNavigationManager.pendingWardrobeIntent = nil
+                switch action {
+                case .create:
+                    guard !showingAddSheet, !draftManager.hasActiveEditor else { return }
+                    draftManager.refreshDraftPresence()
+                    if draftManager.hasPersistedDraft {
+                        continueWardrobeDraft()
+                    } else {
+                        presentWardrobeManualCreate()
+                    }
+                case .detail(let clothingID):
+                    var descriptor = FetchDescriptor<Clothing>(predicate: #Predicate {
+                        $0.id == clothingID && $0.deletedAt == nil
+                    })
+                    descriptor.fetchLimit = 1
+                    if let clothing = (try? modelContext.fetch(descriptor))?.first {
+                        showClothing(clothing)
+                    }
+                }
+            }
             .sheet(isPresented: $showingDepositNotificationSheet) {
                 NavigationStack {
                     DepositNotificationView()
