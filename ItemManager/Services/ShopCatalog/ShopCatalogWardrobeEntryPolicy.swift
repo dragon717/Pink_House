@@ -224,6 +224,7 @@ nonisolated enum ShopCatalogWardrobeEntryPolicy {
         for productID: String,
         series: CatalogSeries?,
         store: ShopCatalogStore,
+        color: String? = nil,
         now: Date = Date()
     ) -> ShopCatalogPurchasePhase {
         if let series,
@@ -242,12 +243,12 @@ nonisolated enum ShopCatalogWardrobeEntryPolicy {
         let stockWindowOpen = events.contains {
             $0.type != .reservation && store.windowStatus(of: $0, now: now).isOpenLike
         }
-        let archive = store.priceArchive(forProduct: productID)
+        let archive = store.priceArchive(forProduct: productID, color: color)
         return ShopCatalogPurchasePhase.resolve(
             reservationStatuses: reservationStatuses,
             stockWindowOpen: stockWindowOpen,
             hasStockPrice: archive.currentStockPrice != nil,
-            hasReservationPrice: archive.reservation != nil
+            hasReservationPrice: archive.reservationPurchasePrice != nil
         )
     }
 

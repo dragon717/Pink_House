@@ -433,11 +433,16 @@ public struct CatalogProduct: Codable, Identifiable, Hashable, Sendable {
     /// 旧目录缺键为 nil，前端按运营固定类型顺序兜底。
     public var displayOrder: Int? = nil
 
+    /// 当前按颜色发布的价格。键与规格颜色名一致，同色的所有尺码共用。
+    /// nil 表示整款同价，仍沿用商品的销售记录和价格修正。
+    public var pricesByColor: [String: CatalogPriceCorrection]? = nil
+
     /// 兼容旧格式：images 缺失时兜底为空数组（理由同 CatalogShop.init(from:)）
     public init(id: String, shopID: String, seriesID: String, name: String,
          category: String, images: [String] = [], description: String? = nil,
          archivedAt: Date? = nil, priceCorrection: CatalogPriceCorrection? = nil,
-         designName: String? = nil, displayOrder: Int? = nil) {
+         designName: String? = nil, displayOrder: Int? = nil,
+         pricesByColor: [String: CatalogPriceCorrection]? = nil) {
         self.id = id
         self.shopID = shopID
         self.seriesID = seriesID
@@ -449,6 +454,7 @@ public struct CatalogProduct: Codable, Identifiable, Hashable, Sendable {
         self.priceCorrection = priceCorrection
         self.designName = designName
         self.displayOrder = displayOrder
+        self.pricesByColor = pricesByColor
     }
 
     public init(from decoder: Decoder) throws {
@@ -464,7 +470,8 @@ public struct CatalogProduct: Codable, Identifiable, Hashable, Sendable {
             archivedAt: try c.decodeIfPresent(Date.self, forKey: .archivedAt),
             priceCorrection: try c.decodeIfPresent(CatalogPriceCorrection.self, forKey: .priceCorrection),
             designName: try c.decodeIfPresent(String.self, forKey: .designName),
-            displayOrder: try c.decodeIfPresent(Int.self, forKey: .displayOrder))
+            displayOrder: try c.decodeIfPresent(Int.self, forKey: .displayOrder),
+            pricesByColor: try c.decodeIfPresent([String: CatalogPriceCorrection].self, forKey: .pricesByColor))
     }
 }
 
@@ -872,6 +879,7 @@ public struct CatalogPriceArchive: Hashable, Sendable {
     public let stock: CatalogSaleEvent?
     /// 价格修正结果（nil = 从未修正 → 下面所有「当前值」回退到历史推导）
     public let correction: CatalogPriceCorrection?
+    public let usesColorPrice: Bool
 
     public init(events: [CatalogSaleEvent], correction: CatalogPriceCorrection? = nil) {
         func latest(_ type: CatalogSaleEventType) -> CatalogSaleEvent? {
@@ -890,6 +898,25 @@ public struct CatalogPriceArchive: Hashable, Sendable {
         // 全 nil 的修正 = 「全部价格已清除」的有效状态，必须原样保留，
         // 不能按空值吞掉（否则清除操作永远不生效）
         self.correction = correction
+        self.usesColorPrice = false
+    }
+
+    private init(base: Self, colorPrice: CatalogPriceCorrection) {
+        reservation = base.reservation
+        stock = base.stock
+        correction = colorPrice
+        usesColorPrice = true
+    }
+
+    public func selectingColor(_ color: String?, in product: CatalogProduct) -> Self {
+        guard let prices = product.pricesByColor else { return self }
+        let key = color?.trimmingCharacters(in: .whitespacesAndNewlines)
+        return Self(base: self, colorPrice: key.flatMap { prices[$0] } ?? CatalogPriceCorrection())
+    }
+
+    /// 按颜色发布的预约价可以独立用于入橱，无需伪造一条商品级销售记录。
+    public var reservationPurchasePrice: Decimal? {
+        usesColorPrice ? currentReservationPrice : reservation?.price
     }
 
     /// 是否存在价格修正
@@ -950,6 +977,7 @@ public struct CatalogPriceArchive: Hashable, Sendable {
     /// 币种待确认（unknown）时不算「不同」，但也不参与差价计算
     /// （见 `stockOverReservationDelta`）。
     public var isCrossCurrency: Bool {
+        guard !usesColorPrice else { return false }
         guard let r = reservationCurrency, let s = stockCurrency else { return false }
         return r != s
     }
@@ -961,6 +989,7 @@ public struct CatalogPriceArchive: Hashable, Sendable {
     /// 差别在于：两侧都未标注时我们只是**不声明币种**，仍然回答差价；
     /// 一侧明确、一侧不明时才是真的不知道该按哪种钱算。
     public var isMixedKnownUnknownCurrency: Bool {
+        guard !usesColorPrice else { return false }
         guard let r = reservationCurrency, let s = stockCurrency else { return false }
         return r.isUnknown != s.isUnknown
     }

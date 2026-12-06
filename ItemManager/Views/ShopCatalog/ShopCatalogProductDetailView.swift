@@ -51,8 +51,11 @@ struct ShopCatalogProductView: View {
     /// `ShopCatalogChartDisclosure.plan` 推导——视图不再自己拼折叠分支。
     @State private var isSizeChartImageExpanded = false
 
-    init(productID: String, store: ShopCatalogStore = .shared) {
+    private let initialColor: String?
+
+    init(productID: String, store: ShopCatalogStore = .shared, initialColor: String? = nil) {
         self.productID = productID
+        self.initialColor = initialColor
         _store = ObservedObject(wrappedValue: store)
     }
 
@@ -144,9 +147,14 @@ struct ShopCatalogProductView: View {
     }
 
     private var wardrobeColorChoices: [ShopCatalogWardrobeColorChoice] {
-        wardrobeProducts.flatMap {
+        var choices = wardrobeProducts.flatMap {
             ShopCatalogWardrobeColorChoice.options(for: $0, colors: store.colors(forProduct: $0.id))
         }
+        if let initialColor,
+           let index = choices.firstIndex(of: .init(productID: productID, color: initialColor)) {
+            choices.insert(choices.remove(at: index), at: 0)
+        }
+        return choices
     }
 
     /// 标题（内外一致口径，2026-09-23）：**标题 = 款式名**，颜色不参与标题文字；
@@ -160,36 +168,21 @@ struct ShopCatalogProductView: View {
 
     private var carouselSlides: [ShopCatalogCarouselSlide] {
         guard let product else { return [] }
-        var seenImageIDs = Set<String>()
-        var slides = product.images.filter { seenImageIDs.insert($0).inserted }.map { imageID in
-            let asset = store.asset(id: imageID)
-            return ShopCatalogCarouselSlide(id: imageID, ref: asset?.originalURL ?? imageID,
-                                 mediaKey: asset?.mediaKey,
-                                 colorLabel: ownColorLabel)
+        func gallery(for product: CatalogProduct) -> [ShopCatalogProductImages.GalleryImage] {
+            ShopCatalogProductImages.gallery(product: product, variants: store.variants(forProduct: product.id),
+                                             asset: { store.asset(id: $0) })
         }
-        for sibling in sameDesignSiblings {
-            guard let first = sibling.images.first else { continue }
-            let siblingAsset = store.asset(id: first)
-            let ref = siblingAsset?.originalURL ?? first
-            guard seenImageIDs.insert(first).inserted,
-                  !slides.contains(where: { $0.ref == ref }) else { continue }
-            slides.append(ShopCatalogCarouselSlide(
-                id: first, ref: ref,
-                mediaKey: siblingAsset?.mediaKey,
-                colorLabel: ShopCatalogColorPresentation.label(
-                    explicitColors: store.colors(forProduct: sibling.id),
-                    name: sibling.name)))
-        }
-        return slides
-    }
 
-    /// 本商品的颜色标注：与所有颜色入口同一份取值口径
-    /// （显式规格色优先 → 名称里的颜色词 → 无则不给标注）
-    private var ownColorLabel: String? {
-        guard let product else { return nil }
-        return ShopCatalogColorPresentation.label(
-            explicitColors: store.colors(forProduct: product.id),
-            name: product.name)
+        let images = gallery(for: product) + sameDesignSiblings.compactMap { gallery(for: $0).first }
+        var seenImages = Set<String>()
+        return images.compactMap { image in
+            let asset = store.asset(id: image.reference)
+            let ref = asset?.originalURL ?? image.reference
+            let identity = asset?.mediaKey.map { "media/" + $0 } ?? ref
+            guard seenImages.insert(identity).inserted else { return nil }
+            return ShopCatalogCarouselSlide(id: image.reference, ref: ref, mediaKey: asset?.mediaKey,
+                                            colorLabel: image.colorLabel)
+        }
     }
 
     /// 「配色」行 = **同款全部颜色**（本商品在前，同款其他颜色商品依次追加）。
@@ -393,7 +386,12 @@ struct ShopCatalogProductView: View {
     private var seriesReservationPriceRange: (min: Decimal, max: Decimal)? {
         guard let series else { return nil }
         let prices = store.products(inSeries: series.id)
-            .compactMap { store.priceArchive(forProduct: $0.id).currentReservationPrice }
+            .flatMap { product -> [Decimal] in
+                if let prices = product.pricesByColor {
+                    return prices.values.compactMap(\.reservationPrice)
+                }
+                return [store.priceArchive(forProduct: product.id).currentReservationPrice].compactMap { $0 }
+            }
         guard let lowest = prices.min(), let highest = prices.max() else { return nil }
         return (lowest, highest)
     }
@@ -585,7 +583,28 @@ struct ShopCatalogProductView: View {
     @ViewBuilder
     private var priceArchiveCard: some View {
         let archive = store.priceArchive(forProduct: productID)
-        if archive.reservation != nil || archive.stock != nil || archive.isCorrected {
+        if let colors = store.product(id: productID)?.pricesByColor {
+            VStack(alignment: .leading, spacing: 12) {
+                Text("按颜色定价".appLocalized)
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundStyle(themeManager.primaryTextColor)
+                ForEach(store.colors(forProduct: productID), id: \.self) { color in
+                    if let price = colors[color] {
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text(color).font(.subheadline.weight(.medium))
+                            colorPriceRow("预约价", price.reservationPrice, currency: price.currency)
+                            colorPriceRow("定金", price.deposit, currency: price.currency)
+                            colorPriceRow("尾款", price.balance, currency: price.currency)
+                            colorPriceRow("现货价", price.stockPrice, currency: price.currency)
+                        }
+                        .padding(.vertical, 4)
+                    }
+                }
+            }
+            .padding(16)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .themeSkinSectionCard(cornerRadius: 16)
+        } else if archive.reservation != nil || archive.stock != nil || archive.isCorrected {
             VStack(alignment: .leading, spacing: 12) {
                 Text("价格档案".appLocalized)
                     .font(.system(size: 15, weight: .semibold))
@@ -620,6 +639,19 @@ struct ShopCatalogProductView: View {
             .padding(16)
             .frame(maxWidth: .infinity, alignment: .leading)
             .themeSkinSectionCard(cornerRadius: 16)
+        }
+    }
+
+    @ViewBuilder
+    private func colorPriceRow(_ label: String, _ value: Decimal?, currency: CatalogCurrency?) -> some View {
+        if let value {
+            HStack {
+                Text(label.appLocalized).foregroundStyle(themeManager.secondaryTextColor)
+                Spacer()
+                Text(ShopCatalogFormat.price(value, currency: currency))
+                    .foregroundStyle(themeManager.accentTextColor)
+            }
+            .font(.caption)
         }
     }
 
@@ -701,12 +733,18 @@ struct ShopCatalogProductView: View {
 
     /// 后台是否有预约价（定金 / 尾款的来源）
     private var hasReservationPrice: Bool {
-        (store.priceArchive(forProduct: productID).currentReservationPrice ?? 0) > 0
+        if let prices = product?.pricesByColor {
+            return prices.values.contains { ($0.reservationPrice ?? 0) > 0 }
+        }
+        return (store.priceArchive(forProduct: productID).currentReservationPrice ?? 0) > 0
     }
 
     /// 后台是否有现货价（现货阶段「按现货价全款加入」的取数来源）
     private var hasStockPrice: Bool {
-        (store.priceArchive(forProduct: productID).currentStockPrice ?? 0) > 0
+        if let prices = product?.pricesByColor {
+            return prices.values.contains { ($0.stockPrice ?? 0) > 0 }
+        }
+        return (store.priceArchive(forProduct: productID).currentStockPrice ?? 0) > 0
     }
 
     /// 该阶段是否要弹「加入方式」选择弹窗，以及默认选中哪一项。
@@ -867,7 +905,8 @@ struct ShopCatalogProductView: View {
                 ShopCatalogReservationSheet(productID: productID,
                                             option: entryOption,
                                             showsEntryChoice: showsEntryChoice,
-                                            phase: product.map { purchasePhase(for: $0.id) } ?? .neutral)
+                                            phase: product.map { purchasePhase(for: $0.id) } ?? .neutral,
+                                            initialColor: initialColor)
             }
 
         }
@@ -900,6 +939,9 @@ struct ShopCatalogProductView: View {
         let events = store.saleEvents(forProduct: product.id)
         if events.contains(where: { $0.type != .reservation && store.windowStatus(of: $0).isOpenLike }) {
             return true
+        }
+        if let prices = product.pricesByColor {
+            return prices.values.contains { $0.stockPrice != nil }
         }
         return store.priceArchive(forProduct: product.id).currentStockPrice != nil
     }
@@ -1450,6 +1492,7 @@ struct ShopCatalogReservationSheet: View {
     var showsEntryChoice: Bool = false
     /// 当前购买阶段：选择段候选与选项文案的唯一依据（由详情页按同一份阶段口径传入）
     var phase: ShopCatalogPurchasePhase = .reservationEnded
+    var initialColor: String? = nil
 
     @State private var isSavingToWardrobe = false
     @Environment(\.dismiss) private var dismiss
@@ -1478,9 +1521,19 @@ struct ShopCatalogReservationSheet: View {
     private var product: CatalogProduct? { store.product(id: productID) }
     private var series: CatalogSeries? { product.map { store.seriesForPurchase(id: $0.seriesID) } ?? nil }
     private var shop: CatalogShop? { series.map { store.shop(id: $0.shopID) } ?? nil }
-    private var archive: CatalogPriceArchive {
-        store.priceArchive(forProduct: productID)
+    private var effectiveColor: String? {
+        if let selectedColor { return selectedColor }
+        guard product?.pricesByColor != nil else { return nil }
+        let colors = store.colors(forProduct: productID)
+        if let initialColor, colors.contains(initialColor) { return initialColor }
+        return colors.first
     }
+
+    private var archive: CatalogPriceArchive {
+        store.priceArchive(forProduct: productID, color: effectiveColor)
+    }
+
+    private var priceCurrency: CatalogCurrency? { archive.usesColorPrice ? archive.currentCurrency : nil }
 
     private var batchSeries: [CatalogSeries] { series.map { [$0] } ?? [] }
     private var needsPurchaseBatchSelection: Bool {
@@ -1493,7 +1546,8 @@ struct ShopCatalogReservationSheet: View {
     private var entryPhase: ShopCatalogPurchasePhase {
         guard let series, !(series.reservationBatches ?? []).isEmpty,
               let schedule = series.paymentSchedule(batchID: selectedReservationBatchID) else { return phase }
-        return ShopCatalogWardrobeEntryPolicy.purchasePhase(for: productID, series: schedule, store: store)
+        return ShopCatalogWardrobeEntryPolicy.purchasePhase(
+            for: productID, series: schedule, store: store, color: effectiveColor)
     }
 
     /// 后台预约价（= 定金 + 尾款总和）；「预约价全款」口径的入橱金额
@@ -1616,7 +1670,8 @@ struct ShopCatalogReservationSheet: View {
             }
             if !store.colors(forProduct: productID).isEmpty {
                 Section("配色") {
-                    chipGrid(store.colors(forProduct: productID), selection: $selectedColor)
+                    chipGrid(store.colors(forProduct: productID), selection: Binding(
+                        get: { effectiveColor }, set: { selectedColor = $0 }))
                 }
             }
             if !sizeRun.isEmpty {
@@ -1626,17 +1681,17 @@ struct ShopCatalogReservationSheet: View {
             }
             Section("金额（自动读取，无需填写）") {
                 if hasReservationPrice {
-                    LabeledContent("预约价", value: ShopCatalogFormat.price(reservationPrice))
-                    LabeledContent("已付定金", value: ShopCatalogFormat.price(backendDeposit))
+                    LabeledContent("预约价", value: ShopCatalogFormat.price(reservationPrice, currency: priceCurrency))
+                    LabeledContent("已付定金", value: ShopCatalogFormat.price(backendDeposit, currency: priceCurrency))
                 }
                 // 现货价行：现货阶段的第二个价格口径要靠它对比（没有就不显示，避免空行）
                 if hasStockPrice {
-                    LabeledContent("现货价", value: ShopCatalogFormat.price(stockPrice))
+                    LabeledContent("现货价", value: ShopCatalogFormat.price(stockPrice, currency: priceCurrency))
                 }
-                LabeledContent("待付尾款", value: ShopCatalogFormat.price(pendingBalance))
+                LabeledContent("待付尾款", value: ShopCatalogFormat.price(pendingBalance, currency: priceCurrency))
                     .foregroundStyle(isFullPaid ? themeManager.secondaryTextColor : themeManager.accentTextColor)
                 LabeledContent(isFullPaid ? "本次入橱（全款·\(fullPaymentBasisText)）" : "本次入橱（已付定）",
-                               value: ShopCatalogFormat.price(entryAmount))
+                               value: ShopCatalogFormat.price(entryAmount, currency: priceCurrency))
                     .foregroundStyle(themeManager.accentTextColor)
             }
             if effectiveOption == .depositPaid, pendingBalance > 0 {
@@ -1745,7 +1800,7 @@ struct ShopCatalogReservationSheet: View {
             backendDeposit: backendDeposit)
         let selection = ShopCatalogWardrobeDraftBuilder.Selection(
             productID: productID,
-            color: selectedColor,
+            color: effectiveColor,
             size: selectedSize,
             priceMode: priceMode,
             reservationBatchID: selectedReservationBatchID,

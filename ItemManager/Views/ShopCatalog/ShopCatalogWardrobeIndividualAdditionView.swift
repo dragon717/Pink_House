@@ -4,7 +4,7 @@ import SwiftUI
 struct ShopCatalogWardrobeIndividualAdditionView: View {
     let addition: ShopCatalogWardrobeIndividualAddition
     @ObservedObject var store: ShopCatalogStore
-    let priceChoices: [String: ShopCatalogCardPriceChoice]
+    let priceChoices: [ShopCatalogWardrobeColorChoice: ShopCatalogCardPriceChoice]
     let colorChoices: [ShopCatalogWardrobeColorChoice]
     let sizeByColorChoice: [ShopCatalogWardrobeColorChoice: String]
     let onProductsAdded: ([String]) -> Void

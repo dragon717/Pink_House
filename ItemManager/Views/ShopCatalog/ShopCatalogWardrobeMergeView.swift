@@ -18,8 +18,8 @@ import SwiftData
 
 struct ShopCatalogWardrobeMergeView: View {
     let selectedProductIDs: [String]
-    /// 各单品自选的加购价格口径（系列点菜页传入；缺省全部按现货价）
-    var priceChoices: [String: ShopCatalogCardPriceChoice] = [:]
+    /// 系列选购页传入各已选配色的价格口径；直接进入时按阶段取默认值。
+    private let priceChoices: [ShopCatalogWardrobeColorChoice: ShopCatalogCardPriceChoice]
     private let colorChoicesByProduct: [String: [ShopCatalogWardrobeColorChoice]]
     private let allowsColorSelection: Bool
     @State private var selectedColors: Set<ShopCatalogWardrobeColorChoice>
@@ -33,7 +33,7 @@ struct ShopCatalogWardrobeMergeView: View {
     @Environment(ThemeManager.self) private var themeManager
     @ObservedObject private var store = ShopCatalogStore.shared
 
-    init(selectedProductIDs: [String], priceChoices: [String: ShopCatalogCardPriceChoice] = [:],
+    init(selectedProductIDs: [String], priceChoices: [ShopCatalogWardrobeColorChoice: ShopCatalogCardPriceChoice] = [:],
          colorChoices: [ShopCatalogWardrobeColorChoice] = [],
          sizeByColorChoice: [ShopCatalogWardrobeColorChoice: String] = [:],
          allowsColorSelection: Bool = false,
@@ -76,17 +76,17 @@ struct ShopCatalogWardrobeMergeView: View {
     // MARK: 加入方式（按阶段，与详情页弹窗同一口径）
 
     /// 该商品的购买阶段（唯一共享口径）+ 价格档案是否有两个价
-    private func entryPhaseAndPrices(for productID: String)
+    private func entryPhaseAndPrices(for productID: String, color: String? = nil)
         -> (phase: ShopCatalogPurchasePhase,
             hasReservationPrice: Bool,
             hasStockPrice: Bool) {
-        let archive = store.priceArchive(forProduct: productID)
+        let archive = store.priceArchive(forProduct: productID, color: color)
         let originalSeries = store.product(id: productID).flatMap { store.seriesForPurchase(id: $0.seriesID) }
         let series = originalSeries.flatMap {
             $0.paymentSchedule(batchID: reservationBatchBySeries[$0.id])
         } ?? originalSeries
         let phase = ShopCatalogWardrobeEntryPolicy.purchasePhase(
-            for: productID, series: series, store: store)
+            for: productID, series: series, store: store, color: color)
         return (phase,
                 (archive.currentReservationPrice ?? 0) > 0,
                 (archive.currentStockPrice ?? 0) > 0)
@@ -94,7 +94,12 @@ struct ShopCatalogWardrobeMergeView: View {
 
     /// 该商品在该阶段的「加入方式」候选（空 = 无可用价格档案，走现货兜底）
     private func entryCandidates(for productID: String) -> [ShopCatalogWardrobeEntryOption] {
-        let info = entryPhaseAndPrices(for: productID)
+        ShopCatalogWardrobeEntryPolicy.sharedEntryOptions(
+            colorChoices(for: productID).map { entryCandidates(for: $0) })
+    }
+
+    private func entryCandidates(for choice: ShopCatalogWardrobeColorChoice) -> [ShopCatalogWardrobeEntryOption] {
+        let info = entryPhaseAndPrices(for: choice.productID, color: choice.color)
         return ShopCatalogWardrobeEntryPolicy.options(
             phase: info.phase,
             hasReservationPrice: info.hasReservationPrice,
@@ -108,9 +113,15 @@ struct ShopCatalogWardrobeMergeView: View {
     }
 
     private func initialEntryOption(for productID: String) -> ShopCatalogWardrobeEntryOption? {
-        let info = entryPhaseAndPrices(for: productID)
+        let candidates = entryCandidates(for: productID)
+        let preferred = colorChoices(for: productID).first.flatMap { initialEntryOption(for: $0) }
+        return preferred.flatMap { candidates.contains($0) ? $0 : nil } ?? candidates.first
+    }
+
+    private func initialEntryOption(for choice: ShopCatalogWardrobeColorChoice) -> ShopCatalogWardrobeEntryOption? {
+        let info = entryPhaseAndPrices(for: choice.productID, color: choice.color)
         return ShopCatalogWardrobeEntryPolicy.mergeEntryInitialOption(
-            preferredCardChoice: priceChoices[productID],
+            preferredCardChoice: priceChoices[choice],
             phase: info.phase,
             hasReservationPrice: info.hasReservationPrice,
             hasStockPrice: info.hasStockPrice)
@@ -119,7 +130,7 @@ struct ShopCatalogWardrobeMergeView: View {
     /// 展示价 = 用户选定口径对应的当前价（与落库口径一致）：
     /// 定金+尾款 / 预约价全款 → 预约价；现货价全款 → 现货价（缺则历史预约价）
     private var batchEntryOptions: (candidates: [ShopCatalogWardrobeEntryOption], incompatible: Bool) {
-        let options = items.map { entryCandidates(for: $0.id) }
+        let options = items.flatMap { colorChoices(for: $0.id) }.map { entryCandidates(for: $0) }
         let candidates = ShopCatalogWardrobeEntryPolicy.sharedEntryOptions(options)
         return (candidates, candidates.isEmpty && options.contains { !$0.isEmpty })
     }
@@ -139,20 +150,20 @@ struct ShopCatalogWardrobeMergeView: View {
         return candidates.first
     }
 
-    private func price(for productID: String, option: ShopCatalogWardrobeEntryOption?) -> Decimal? {
-        let archive = store.priceArchive(forProduct: productID)
+    private func price(for archive: CatalogPriceArchive, option: ShopCatalogWardrobeEntryOption?) -> Decimal? {
         switch option {
         case .fullStockPaid, nil:
             return archive.currentStockPrice ?? archive.historicalReservationPrice
         default:
-            return archive.currentReservationPrice ?? archive.reservation?.price
+            return archive.currentReservationPrice ?? archive.reservationPurchasePrice
         }
     }
 
-    /// 价格标签：预约口径带「预约」前缀，便于和现货区分
-    private func priceLabel(for productID: String, option: ShopCatalogWardrobeEntryOption?) -> String {
-        guard let price = price(for: productID, option: option) else { return "价格未填" }
-        let amount = "¥\(NSDecimalNumber(decimal: price).stringValue)"
+    private func priceLabel(for choice: ShopCatalogWardrobeColorChoice,
+                            option: ShopCatalogWardrobeEntryOption?) -> String {
+        let archive = store.priceArchive(forProduct: choice.productID, color: choice.color)
+        guard let price = price(for: archive, option: option) else { return "价格未填" }
+        let amount = ShopCatalogFormat.price(price, currency: archive.usesColorPrice ? archive.currentCurrency : nil)
         switch option {
         case .fullStockPaid, nil: return amount
         default: return "预约 \(amount)"
@@ -190,12 +201,23 @@ struct ShopCatalogWardrobeMergeView: View {
     }
 
     /// 本套实际入手 = 全部主衣物条目 + 勾选小物（§23：主衣物各自成条，都计入）
-    private var totalPrice: Decimal {
+    private var totalPriceText: String {
         let shared = saveIndividually ? effectiveSharedEntryOption(in: batchEntryOptions.candidates) : nil
-        return includedItems.reduce(Decimal(0)) { sum, product in
-            let option = saveIndividually ? shared : effectiveEntryOption(for: product.id)
-            return sum + (price(for: product.id, option: option) ?? 0) * Decimal(colorChoices(for: product.id).count)
+        let products = includedItems
+        let choices = products.flatMap { colorChoices(for: $0.id) }
+        let amounts = choices.compactMap { choice -> CatalogMoney? in
+            let archive = store.priceArchive(forProduct: choice.productID, color: choice.color)
+            let option = entryOption(for: choice, shared: shared)
+            guard let amount = price(for: archive, option: option) else { return nil }
+            return CatalogMoney(amount: amount, currency: archive.currentCurrency ?? .unknown)
         }
+        return ShopCatalogFormat.priceTotal(amounts, showsCurrency: products.contains { $0.pricesByColor != nil })
+    }
+
+    private func entryOption(for choice: ShopCatalogWardrobeColorChoice,
+                             shared: ShopCatalogWardrobeEntryOption?) -> ShopCatalogWardrobeEntryOption? {
+        if saveIndividually { return shared }
+        return effectiveEntryOption(for: choice.productID) ?? initialEntryOption(for: choice)
     }
 
     var body: some View {
@@ -389,9 +411,8 @@ struct ShopCatalogWardrobeMergeView: View {
             ScrollView(.horizontal, showsIndicators: false) {
                 LazyHStack(alignment: .top, spacing: 10) {
                     ForEach(items) { item in
-                        let option = saveIndividually ? shared : effectiveEntryOption(for: item.id)
                         ForEach(colorChoices(for: item.id), id: \.self) { choice in
-                            selectedItem(item, choice: choice, option: option)
+                            selectedItem(item, choice: choice, option: entryOption(for: choice, shared: shared))
                         }
                     }
                 }
@@ -421,7 +442,7 @@ struct ShopCatalogWardrobeMergeView: View {
                     .foregroundStyle(themeManager.secondaryTextColor)
                     .lineLimit(1)
             }
-            Text(priceLabel(for: product.id, option: option))
+            Text(priceLabel(for: choice, option: option))
                 .font(.system(size: 11, weight: .medium))
                 .foregroundStyle(themeManager.accentTextColor)
         }
@@ -584,9 +605,11 @@ struct ShopCatalogWardrobeMergeView: View {
                             .font(.system(size: 14, weight: .medium))
                             .foregroundStyle(themeManager.primaryTextColor)
                         Spacer()
-                        Text(priceLabel(for: item.id, option: effectiveEntryOption(for: item.id)))
-                            .font(.system(size: 12))
-                            .foregroundStyle(themeManager.secondaryTextColor)
+                        if let choice = colorChoices(for: item.id).first {
+                            Text(priceLabel(for: choice, option: entryOption(for: choice, shared: nil)))
+                                .font(.system(size: 12))
+                                .foregroundStyle(themeManager.secondaryTextColor)
+                        }
                     }
                 }
                 .buttonStyle(.plain)
@@ -621,7 +644,7 @@ struct ShopCatalogWardrobeMergeView: View {
                 .font(.system(size: 14))
                 .foregroundStyle(themeManager.secondaryTextColor)
             Spacer()
-            Text("¥\(NSDecimalNumber(decimal: totalPrice).stringValue)")
+            Text(totalPriceText)
                 .font(.system(size: 20, weight: .bold))
                 .foregroundStyle(themeManager.accentTextColor)
         }
@@ -680,27 +703,21 @@ struct ShopCatalogWardrobeMergeView: View {
         let shared = saveIndividually ? effectiveSharedEntryOption(in: batchEntryOptions.candidates) : nil
         let selections = includedItems.flatMap { item -> [ShopCatalogWardrobeDraftBuilder.Selection] in
             let id = item.id
-            let archive = store.priceArchive(forProduct: id)
-            let resolvedMode: ShopCatalogWardrobeDraftBuilder.PriceMode
-            if let option = saveIndividually ? shared : effectiveEntryOption(for: id) {
-                let deposit = ShopCatalogWardrobeEntryPolicy.backendDeposit(
-                    currentDeposit: archive.currentDeposit,
-                    reservationPrice: archive.currentReservationPrice ?? 0)
-                let mode = ShopCatalogWardrobeEntryPolicy.priceMode(
-                    for: option, backendDeposit: deposit)
-                // 预约价两个口径（定金+尾款 / 预约价全款）都挂在预约记录上取数，
-                // 缺记录（理论上候选已被 hasReservationPrice 挡住，这里防御）→ 回退现货
-                let needsReservationEvent = option == .depositPaid || option == .fullPaid
-                if needsReservationEvent && archive.reservation == nil {
-                    resolvedMode = .stock
-                } else {
-                    resolvedMode = mode
-                }
-            } else {
-                resolvedMode = .stock
-            }
             return colorChoices(for: id).map { choice in
-                ShopCatalogWardrobeDraftBuilder.Selection(
+                let archive = store.priceArchive(forProduct: id, color: choice.color)
+                let resolvedMode: ShopCatalogWardrobeDraftBuilder.PriceMode
+                switch entryOption(for: choice, shared: shared) {
+                case .fullStockPaid:
+                    resolvedMode = .fullStock
+                case let option? where archive.reservationPurchasePrice != nil:
+                    let deposit = ShopCatalogWardrobeEntryPolicy.backendDeposit(
+                        currentDeposit: archive.currentDeposit,
+                        reservationPrice: archive.currentReservationPrice ?? 0)
+                    resolvedMode = ShopCatalogWardrobeEntryPolicy.priceMode(for: option, backendDeposit: deposit)
+                default:
+                    resolvedMode = .stock
+                }
+                return ShopCatalogWardrobeDraftBuilder.Selection(
                     productID: id,
                     color: choice.color,
                     size: sizeByColorChoice[choice],

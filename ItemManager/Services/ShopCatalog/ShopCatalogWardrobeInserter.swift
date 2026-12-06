@@ -93,7 +93,7 @@ enum ShopCatalogWardrobeDraftBuilder {
         var finalPaymentEnd: Date = Date()
 
         // 币种（R02）：整条记录统一用商品的生效币种，日元不按人民币入库。
-        let archive = store.priceArchive(forProduct: product.id)
+        let archive = store.priceArchive(forProduct: product.id, color: selection.color)
         let currency: CatalogCurrency = archive.currentCurrency ?? .unknown
 
         switch selection.priceMode {
@@ -101,31 +101,31 @@ enum ShopCatalogWardrobeDraftBuilder {
             totalAmount = archive.currentStockPrice
                 ?? archive.historicalReservationPrice ?? 0
         case .reservation(let depositPaid):
-            guard let event = archive.reservation else { return nil }
-            depositAmount = max(0, min(depositPaid, event.price))
+            guard let price = archive.reservationPurchasePrice else { return nil }
+            depositAmount = max(0, min(depositPaid, price))
             // 待补尾款（2026-09-23 需求 N §II 修正）：**读后台录入的「尾款」**，
             // 后台没录才退回「预约价 − 已付定金」。口径唯一来源 `ShopCatalogWardrobeAmount`，
             // 与加购弹窗的只读预览共用（弹窗显示多少，心愿尾款就写多少）。
             balanceAmount = ShopCatalogWardrobeAmount.pendingBalance(
                 backendBalance: archive.currentBalance,
-                reservationPrice: event.price,
+                reservationPrice: price,
                 depositPaid: depositAmount
             )
-            totalAmount = event.price
+            totalAmount = price
             isDepositPlan = true
             // 尾款窗口（§17）：预约结束 = 尾款开始；结束未公布 → 待公布（用开始时间占位）
-            finalPaymentStart = event.endAt ?? Date()
+            finalPaymentStart = archive.reservation?.endAt ?? Date()
             finalPaymentEnd = finalPaymentStart
         case .fullReservation:
             // 全款（预约价）：金额一律取后台预约价（= 定金 + 尾款总和），用户不输入。
             // 记为「已付定 + 尾款 0」→ `isFullPaymentReservation` → 卡片标签「全款」，
             // 且 `pendingFinalPaymentAmount == 0` → 心愿尾款里不会留下待补任务。
-            guard let event = archive.reservation else { return nil }
-            depositAmount = event.price
+            guard let price = archive.reservationPurchasePrice else { return nil }
+            depositAmount = price
             balanceAmount = 0
-            totalAmount = event.price
+            totalAmount = price
             isDepositPlan = true
-            finalPaymentStart = event.endAt ?? Date()
+            finalPaymentStart = archive.reservation?.endAt ?? Date()
             finalPaymentEnd = finalPaymentStart
         case .fullStock:
             // 全款（现货价，2026-09-24 需求：现货阶段两个价格口径）：
@@ -267,15 +267,14 @@ enum ShopCatalogWardrobeDraftBuilder {
                 ? [built.first { $0.product.id == primaryProductID } ?? built[0]] : primaryEntries
 
         /// 主衣物的币种：小物只与同币种的主衣物合并计价（§7.5：跨币种不直接合计）
-        let headCurrency = entryHeads.first.map {
-            store.priceArchive(forProduct: $0.product.id).currentCurrency
-        } ?? nil
+        let headCurrency = entryHeads.first.flatMap {
+            store.priceArchive(forProduct: $0.product.id, color: $0.selection.color).currentCurrency
+        }
 
         /// 与主衣物同币种的小物才可计入合计；跨币种小物单独列出，不参与加总
-        func isSameCurrencyAsHead(_ product: CatalogProduct) -> Bool {
+        func isSameCurrencyAsHead(_ currency: CatalogCurrency?) -> Bool {
             guard let headCurrency, !headCurrency.isUnknown else { return true }
-            let c = store.priceArchive(forProduct: product.id).currentCurrency
-            return c == nil || c == headCurrency
+            return currency == nil || currency == headCurrency
         }
 
         return entryHeads.enumerated().map { index, head in
@@ -284,8 +283,8 @@ enum ShopCatalogWardrobeDraftBuilder {
             // 小物只挂第一条主衣物记录（§23 示例：JSK + KC / OP 各一条）
             let names = accessoryEntries.map { $0.product.name }
             let accessoryPriceTotal = accessoryEntries.reduce(Decimal(0)) { sum, item in
-                guard isSameCurrencyAsHead(item.product) else { return sum }
-                let archive = store.priceArchive(forProduct: item.product.id)
+                let archive = store.priceArchive(forProduct: item.product.id, color: item.selection.color)
+                guard isSameCurrencyAsHead(archive.currentCurrency) else { return sum }
                 return sum + (archive.currentStockPrice ?? archive.historicalReservationPrice ?? 0)
             }
             let accessoryTotalDouble = NSDecimalNumber(decimal: accessoryPriceTotal).doubleValue
@@ -407,21 +406,23 @@ enum ShopCatalogWardrobeInserter {
                 clothing.finalPaymentDate = nil
                 clothing.finalPaymentEndDate = nil
             }
-            if let color = selection.color, let size = selection.size {
+            if let color = selection.color, selection.size != nil || product.pricesByColor != nil {
                 clothing.catalogVariantID = store.variants(forProduct: product.id).first {
-                    $0.color == color && $0.size == size
+                    $0.color == color && $0.size == selection.size
                 }?.id
             }
             // 回写「这条记录依据哪份销售记录生成」（计划 §4）：预约口径两个分支都指向预约记录，
             // 现货价全款指向现货记录 —— 不写回就只能靠金额反推，事后对不上账。
-            let archive = store.priceArchive(forProduct: product.id)
-            switch selection.priceMode {
-            case .reservation, .fullReservation:
-                clothing.catalogSaleEventID = archive.reservation?.id
-            case .fullStock:
-                clothing.catalogSaleEventID = archive.stock?.id
-            case .stock, .wishlist:
-                break
+            let archive = store.priceArchive(forProduct: product.id, color: selection.color)
+            if !archive.usesColorPrice {
+                switch selection.priceMode {
+                case .reservation, .fullReservation:
+                    clothing.catalogSaleEventID = archive.reservation?.id
+                case .fullStock:
+                    clothing.catalogSaleEventID = archive.stock?.id
+                case .stock, .wishlist:
+                    break
+                }
             }
         }
         do {
@@ -443,7 +444,8 @@ enum ShopCatalogWardrobeInserter {
         accessoryProductIDs: Set<String>,
         store: ShopCatalogStore,
         modelContext: ModelContext,
-        accessoryImagePaths: [String: [String]] = [:]
+        accessoryImagePaths: [String: [String]] = [:],
+        accessorySelections: [String: ShopCatalogWardrobeDraftBuilder.Selection] = [:]
     ) throws -> [Clothing] {
         var inserted: [Clothing] = []
         do {
@@ -455,7 +457,8 @@ enum ShopCatalogWardrobeInserter {
                         accessoryProductIDs: accessoryProductIDs,
                         onto: clothing,
                         store: store,
-                        imagePaths: accessoryImagePaths
+                        imagePaths: accessoryImagePaths,
+                        selections: accessorySelections
                     )
                 }
             }
@@ -475,13 +478,15 @@ enum ShopCatalogWardrobeInserter {
         accessoryProductIDs: Set<String>,
         onto clothing: Clothing,
         store: ShopCatalogStore,
-        imagePaths: [String: [String]]
+        imagePaths: [String: [String]],
+        selections: [String: ShopCatalogWardrobeDraftBuilder.Selection]
     ) {
         let headCurrency = clothing.originalPriceCurrencyCode
         var sortIndex = 0
         for productID in accessoryProductIDs.sorted() {
             guard let product = store.product(id: productID) else { continue }
-            let archive = store.priceArchive(forProduct: productID)
+            let archive = store.priceArchive(forProduct: productID, color: selections[productID]?.color)
+            let deposit = archive.usesColorPrice ? archive.currentDeposit : archive.reservation?.deposit
             let price = archive.currentStockPrice ?? archive.historicalReservationPrice ?? 0
             let currency = archive.currentCurrency ?? .unknown
             let isReservation = clothing.isDepositPlan
@@ -495,8 +500,8 @@ enum ShopCatalogWardrobeInserter {
             let item = AccessoryItem(
                 name: name,
                 price: sameCurrency ? price : 0,
-                deposit: isReservation ? (archive.reservation?.deposit ?? 0) : 0,
-                balance: isReservation ? max(0, price - (archive.reservation?.deposit ?? 0)) : 0,
+                deposit: isReservation ? (deposit ?? 0) : 0,
+                balance: isReservation ? max(0, price - (deposit ?? 0)) : 0,
                 sortIndex: sortIndex,
                 imagePaths: imagePaths[productID] ?? []
             )

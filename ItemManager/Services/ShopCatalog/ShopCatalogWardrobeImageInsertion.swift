@@ -51,7 +51,8 @@ extension ShopCatalogWardrobeInserter {
             try Task.checkCancellation()
             let inserted = try insertSet(drafts: prepared, accessoryProductIDs: accessoryProductIDs,
                                          store: store, modelContext: modelContext,
-                                         accessoryImagePaths: accessoryImages)
+                                         accessoryImagePaths: accessoryImages,
+                                         accessorySelections: accessorySelections)
             if !ShopCatalogAutoRefresh.isTestHost {
                 Task { await ClothingImageSyncService.shared.syncPendingImages() }
             }

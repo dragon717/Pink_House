@@ -28,7 +28,7 @@ struct ShopCatalogSeriesMenuView: View {
     /// 合并卡片内当前激活的单品（cardKey → productID）
     @State private var activeProductByCard: [String: String] = [:]
     /// 用户自选的加购价格口径（预约结束后双价并存的卡片可改；缺省走阶段默认）
-    @State private var priceChoiceByProduct: [String: ShopCatalogCardPriceChoice] = [:]
+    @State private var priceChoiceBySelection: [ShopCatalogWardrobeColorChoice: ShopCatalogCardPriceChoice] = [:]
     @State private var showsMerge = false
     @State private var individualAddition: ShopCatalogWardrobeIndividualAddition?
     /// 大图预览：正在查看的单品（点击行内缩略图弹出，关闭即返回原页面）
@@ -118,31 +118,41 @@ struct ShopCatalogSeriesMenuView: View {
     // MARK: 价格阶段与加购口径
 
     /// 卡片所处的销售阶段（决定价格展示与加购默认口径）
-    private func cardPricePhase(for product: CatalogProduct) -> ShopCatalogCardPricePhase {
-        let archive = store.priceArchive(forProduct: product.id)
+    private func cardPricePhase(for product: CatalogProduct, archive: CatalogPriceArchive) -> ShopCatalogCardPricePhase {
         let reservationOpen = store.saleEvents(forProduct: product.id).contains {
             $0.type == .reservation && store.windowStatus(of: $0) == .open
         }
         return ShopCatalogCardPricePhase.of(
             stockPrice: archive.currentStockPrice,
             reservationPrice: archive.currentReservationPrice,
-            reservationOpen: reservationOpen
+            reservationOpen: reservationOpen || (archive.usesColorPrice
+                && ShopCatalogWardrobeEntryPolicy.purchasePhase(
+                    for: product.id, series: store.seriesForPurchase(id: product.seriesID), store: store
+                ) == .reservationActive)
         )
     }
 
-    /// 实际生效的加购口径：用户自选优先；预约口径需要可用的预约记录，缺记录回退现货
-    private func effectiveChoice(for product: CatalogProduct) -> ShopCatalogCardPriceChoice {
-        let chosen = priceChoiceByProduct[product.id] ?? cardPricePhase(for: product).defaultChoice
-        if chosen == .reservation && store.priceArchive(forProduct: product.id).reservation == nil {
+    private func priceSelection(for product: CatalogProduct, color: String?) -> ShopCatalogWardrobeColorChoice {
+        .init(productID: product.id, color: product.pricesByColor == nil ? nil : color)
+    }
+
+    private func effectiveChoice(for product: CatalogProduct, color: String?,
+                                 archive: CatalogPriceArchive) -> ShopCatalogCardPriceChoice {
+        let phase = cardPricePhase(for: product, archive: archive)
+        let chosen = priceChoiceBySelection[priceSelection(for: product, color: color)] ?? phase.defaultChoice
+        if archive.usesColorPrice {
+            if chosen == .stock && archive.currentStockPrice == nil && archive.currentReservationPrice != nil {
+                return .reservation
+            }
+            if chosen == .reservation && archive.currentReservationPrice == nil { return .stock }
+        } else if chosen == .reservation && archive.reservation == nil {
             return .stock
         }
         return chosen
     }
 
-    /// 勾选合计 / 展示用价格：按生效口径取当前价（修正后口径），缺价回退历史预约价
-    private func displayPrice(for product: CatalogProduct) -> Decimal? {
-        let archive = store.priceArchive(forProduct: product.id)
-        switch effectiveChoice(for: product) {
+    private func displayPrice(for product: CatalogProduct, color: String?, archive: CatalogPriceArchive) -> Decimal? {
+        switch effectiveChoice(for: product, color: color, archive: archive) {
         case .reservation:
             return archive.currentReservationPrice
         case .stock:
@@ -228,7 +238,8 @@ struct ShopCatalogSeriesMenuView: View {
 
             VStack(alignment: .leading, spacing: 6) {
                 NavigationLink {
-                    ShopCatalogProductView(productID: p.id, store: store)
+                    ShopCatalogProductView(productID: p.id, store: store,
+                                           initialColor: p.pricesByColor == nil ? nil : previewChoice(for: p).color)
                 } label: {
                     HStack(spacing: 4) {
                         // 标题 = 款式名（与商品详情页同一句话；内外一致口径 2026-09-23）。
@@ -309,8 +320,10 @@ struct ShopCatalogSeriesMenuView: View {
     ///   · 仅单侧价格：按所存口径明码标价
     @ViewBuilder
     private func priceLine(_ p: CatalogProduct) -> some View {
-        let archive = store.priceArchive(forProduct: p.id)
-        let phase = cardPricePhase(for: p)
+        let color = previewChoice(for: p).color
+        let archive = store.priceArchive(forProduct: p.id, color: color)
+        let phase = cardPricePhase(for: p, archive: archive)
+        let currency = archive.usesColorPrice ? archive.currentCurrency : nil
         HStack(spacing: 6) {
             switch phase {
             case .noPrice:
@@ -318,28 +331,29 @@ struct ShopCatalogSeriesMenuView: View {
                     .font(.system(size: 13))
                     .foregroundStyle(themeManager.secondaryTextColor)
             case .reservationOnly:
-                priceText(label: "预约", price: archive.currentReservationPrice, emphasized: true)
+                priceText(label: "预约", price: archive.currentReservationPrice, currency: currency, emphasized: true)
             case .spotOnly:
-                priceText(label: "现货", price: archive.currentStockPrice, emphasized: false)
+                priceText(label: "现货", price: archive.currentStockPrice, currency: currency, emphasized: false)
             case .reservationOpen:
                 // V1.4：双价并存即开放自选（默认按阶段口径 = 预约价）；仅预约价时明码标价
                 if archive.currentStockPrice != nil {
-                    priceChoiceChips(p, archive: archive)
+                    priceChoiceChips(p, color: color, archive: archive)
                 } else {
-                    priceText(label: "预约", price: archive.currentReservationPrice, emphasized: true)
+                    priceText(label: "预约", price: archive.currentReservationPrice, currency: currency, emphasized: true)
                 }
             case .chooseAfterEnded:
-                priceChoiceChips(p, archive: archive)
+                priceChoiceChips(p, color: color, archive: archive)
             }
             statusTag(p)
             Spacer(minLength: 0)
         }
     }
 
-    private func priceText(label: String, price: Decimal?, emphasized: Bool, muted: Bool = false) -> some View {
+    private func priceText(label: String, price: Decimal?, currency: CatalogCurrency?,
+                           emphasized: Bool, muted: Bool = false) -> some View {
         Group {
             if let price {
-                Text("\(label) \(ShopCatalogFormat.price(price))")
+                Text("\(label) \(ShopCatalogFormat.price(price, currency: currency))")
                     .font(.system(size: 13, weight: emphasized ? .semibold : .regular))
                     .foregroundStyle(muted
                                      ? themeManager.secondaryTextColor
@@ -349,26 +363,28 @@ struct ShopCatalogSeriesMenuView: View {
     }
 
     /// 预约结束后双价自选 chips（默认现货）
-    private func priceChoiceChips(_ p: CatalogProduct, archive: CatalogPriceArchive) -> some View {
-        let selected = effectiveChoice(for: p)
+    private func priceChoiceChips(_ p: CatalogProduct, color: String?, archive: CatalogPriceArchive) -> some View {
+        let selected = effectiveChoice(for: p, color: color, archive: archive)
+        let selection = priceSelection(for: p, color: color)
+        let currency = archive.usesColorPrice ? archive.currentCurrency : nil
         return ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 6) {
-                priceChoiceChip(p,
+                priceChoiceChip(selection,
                                 choice: .stock,
-                                title: "现货 \(ShopCatalogFormat.price(archive.currentStockPrice ?? 0))",
+                                title: "现货 \(ShopCatalogFormat.price(archive.currentStockPrice ?? 0, currency: currency))",
                                 isSelected: selected == .stock)
-                priceChoiceChip(p,
+                priceChoiceChip(selection,
                                 choice: .reservation,
-                                title: "预约 \(ShopCatalogFormat.price(archive.currentReservationPrice ?? 0))",
+                                title: "预约 \(ShopCatalogFormat.price(archive.currentReservationPrice ?? 0, currency: currency))",
                                 isSelected: selected == .reservation)
             }
         }
     }
 
-    private func priceChoiceChip(_ p: CatalogProduct, choice: ShopCatalogCardPriceChoice,
+    private func priceChoiceChip(_ selection: ShopCatalogWardrobeColorChoice, choice: ShopCatalogCardPriceChoice,
                                  title: String, isSelected: Bool) -> some View {
         Button {
-            priceChoiceByProduct[p.id] = choice
+            priceChoiceBySelection[selection] = choice
         } label: {
             Text(title.appLocalized)
                 .font(.system(size: 12, weight: isSelected ? .semibold : .regular))
@@ -497,8 +513,18 @@ struct ShopCatalogSeriesMenuView: View {
                             Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
                                 .foregroundStyle(themeManager.accentTextColor)
                                 .accessibilityHidden(true)
-                            Text(colorLabel(for: choice).appLocalized)
-                                .foregroundStyle(themeManager.primaryTextColor)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(colorLabel(for: choice).appLocalized)
+                                    .foregroundStyle(themeManager.primaryTextColor)
+                                if let product = store.product(id: choice.productID), product.pricesByColor != nil {
+                                    let archive = store.priceArchive(forProduct: product.id, color: choice.color)
+                                    if let price = displayPrice(for: product, color: choice.color, archive: archive) {
+                                        Text(ShopCatalogFormat.price(price, currency: archive.currentCurrency))
+                                            .font(.caption)
+                                            .foregroundStyle(themeManager.secondaryTextColor)
+                                    }
+                                }
+                            }
                         }
                         .font(.subheadline.weight(isSelected ? .semibold : .regular))
                         .padding(.horizontal, 8)
@@ -558,7 +584,7 @@ struct ShopCatalogSeriesMenuView: View {
                     .foregroundStyle(themeManager.primaryTextColor)
                 Spacer()
                 if !choices.isEmpty {
-                    Text("合计约 \(ShopCatalogFormat.price(checkedTotal))")
+                    Text("合计约 \(checkedTotalText)")
                         .font(.caption)
                         .foregroundStyle(themeManager.secondaryTextColor)
                 }
@@ -609,8 +635,12 @@ struct ShopCatalogSeriesMenuView: View {
             .filter(checked.contains)
     }
 
-    private var checkedPriceChoices: [String: ShopCatalogCardPriceChoice] {
-        Dictionary(uniqueKeysWithValues: checkedProducts.map { ($0.id, effectiveChoice(for: $0)) })
+    private var checkedPriceChoices: [ShopCatalogWardrobeColorChoice: ShopCatalogCardPriceChoice] {
+        checkedChoices.reduce(into: [:]) { prices, choice in
+            guard let product = store.product(id: choice.productID) else { return }
+            let archive = store.priceArchive(forProduct: product.id, color: choice.color)
+            prices[choice] = effectiveChoice(for: product, color: choice.color, archive: archive)
+        }
     }
 
     private var checkedSizes: [ShopCatalogWardrobeColorChoice: String] {
@@ -629,11 +659,16 @@ struct ShopCatalogSeriesMenuView: View {
     }
 
     /// 勾选合计（按生效价格口径：现货价 / 预约价；缺价计 0）
-    private var checkedTotal: Decimal {
-        checkedChoices.reduce(Decimal(0)) { total, choice in
-            guard let p = store.product(id: choice.productID) else { return total }
-            return total + (displayPrice(for: p) ?? 0)
+    private var checkedTotalText: String {
+        let choices = checkedChoices
+        let scoped = choices.contains { store.product(id: $0.productID)?.pricesByColor != nil }
+        let amounts = choices.compactMap { choice -> CatalogMoney? in
+            guard let product = store.product(id: choice.productID) else { return nil }
+            let archive = store.priceArchive(forProduct: choice.productID, color: choice.color)
+            guard let amount = displayPrice(for: product, color: choice.color, archive: archive) else { return nil }
+            return CatalogMoney(amount: amount, currency: archive.currentCurrency ?? .unknown)
         }
+        return ShopCatalogFormat.priceTotal(amounts, showsCurrency: scoped)
     }
 
     @ViewBuilder

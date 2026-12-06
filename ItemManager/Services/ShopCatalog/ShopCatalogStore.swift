@@ -501,8 +501,10 @@ final class ShopCatalogStore: ObservableObject {
     /// 价格档案 = append-only 历史推导值 + 价格修正覆盖值（修正优先）。
     /// 本方法只读：任何写入都必须走 `ShopCatalogDraftStore.correctCurrentPrice`
     ///（修正，覆盖当前状态）或 `appendSaleRecord`（追加，新增业务事件）。
-    func priceArchive(forProduct productID: String) -> CatalogPriceArchive {
-        browse.prices[productID] ?? Self.emptyPriceArchive
+    func priceArchive(forProduct productID: String, color: String? = nil) -> CatalogPriceArchive {
+        let base = browse.prices[productID] ?? Self.emptyPriceArchive
+        guard let product = product(id: productID), product.pricesByColor != nil else { return base }
+        return base.selectingColor(color ?? colors(forProduct: productID).first, in: product)
     }
 
     private static let emptyPriceArchive = CatalogPriceArchive(events: [])

@@ -50,9 +50,20 @@ enum ShopCatalogFormat {
         return f.string(from: date)
     }
 
-    static func price(_ value: Decimal?) -> String {
+    static func price(_ value: Decimal?, currency: CatalogCurrency? = nil) -> String {
         guard let value else { return "—" }
+        if let currency { return CatalogMoney(amount: value, currency: currency).displayText }
         return "¥\(NSDecimalNumber(decimal: value).stringValue)"
+    }
+
+    static func priceTotal(_ amounts: [CatalogMoney], showsCurrency: Bool) -> String {
+        guard showsCurrency else { return price(amounts.reduce(0) { $0 + $1.amount }) }
+        let groups = Dictionary(grouping: amounts, by: \.currency)
+        return CatalogCurrency.allCases.compactMap { currency in
+            groups[currency].map { rows in
+                price(rows.reduce(0) { $0 + $1.amount }, currency: currency)
+            }
+        }.joined(separator: " + ")
     }
 }
 

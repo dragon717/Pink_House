@@ -34,6 +34,46 @@ final class ShopCatalogWardrobeEntryTests: XCTestCase {
 
     // MARK: - §II 场景二 分支 A：加入心愿尾款（定金 + 尾款）
 
+    func testPublishedColorAndLengthPricesFeedWardrobeAmounts() throws {
+        let catalog = try ShopCatalogJSONCoding.decoder().decode(ShopCatalog.self, from: Data(#"""
+        {"version":1,"shops":[{"id":"shop","name":"店家"}],
+         "series":[{"id":"series","shopID":"shop","name":"系列","year":2026}],
+         "products":[
+            {"id":"op","shopID":"shop","seriesID":"series","name":"OP","category":"OP",
+             "pricesByColor":{
+                "提花生成色（长）":{"reservationPrice":489,"deposit":97,"balance":392,"currency":"CNY"},
+                "提花生成色（短）":{"reservationPrice":469,"deposit":93,"balance":376,"currency":"CNY"},
+                "提花黑色（长）":{"reservationPrice":439,"deposit":87,"balance":352,"currency":"CNY"}}},
+            {"id":"shirt","shopID":"shop","seriesID":"series","name":"衬衫","category":"衬衫"}],
+         "variants":[
+            {"id":"long-s","productID":"op","color":"提花生成色（长）","size":"S"},
+            {"id":"long-m","productID":"op","color":"提花生成色（长）","size":"M"},
+            {"id":"short-s","productID":"op","color":"提花生成色（短）","size":"S"},
+            {"id":"black-s","productID":"op","color":"提花黑色（长）","size":"S"}],
+         "saleEvents":[{"id":"shirt-price","productID":"shirt","type":"reservation","price":128,"currency":"CNY"}],
+         "sizeCharts":[],"assets":[]}
+        """#.utf8))
+        let store = ShopCatalogStore(baseCatalog: ShopCatalog())
+        store.installRemoteCatalog(catalog)
+
+        XCTAssertEqual(store.priceArchive(forProduct: "op").currentReservationPrice, 489)
+        XCTAssertEqual(store.priceArchive(forProduct: "op", color: "提花生成色（短）").currentReservationPrice, 469)
+        XCTAssertEqual(store.priceArchive(forProduct: "op", color: "提花黑色（长）").currentReservationPrice, 439)
+        XCTAssertNil(store.priceArchive(forProduct: "op", color: "未录入配色").currentReservationPrice)
+        for color in ["棕色", "黑色"] {
+            XCTAssertEqual(store.priceArchive(forProduct: "shirt", color: color).currentReservationPrice, 128)
+        }
+
+        let draft = try XCTUnwrap(ShopCatalogWardrobeDraftBuilder.makeDraft(
+            selection: .init(productID: "op", color: "提花生成色（短）", size: "S",
+                             priceMode: .reservation(depositPaid: 93)),
+            store: store
+        ))
+        XCTAssertEqual(draft.priceTotal, 469)
+        XCTAssertEqual(draft.deposit, 93)
+        XCTAssertEqual(draft.balance, 376)
+    }
+
     func testEndedReservationDepositBranchKeepsFinalPaymentTask() throws {
         // 后台数据：预约价 428 = 定金 128 + 尾款 300（种子 ev-ag-jsk-resv-2026）
         let archive = store.priceArchive(forProduct: "prod-ag-xueguo-jsk")
