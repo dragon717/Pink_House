@@ -74,6 +74,9 @@ enum ShopCatalogWardrobeDraftBuilder {
         store: ShopCatalogStore
     ) -> ClothingEditDraft? {
         guard let product = store.product(id: selection.productID) else { return nil }
+        if let color = selection.color, let size = selection.size,
+           store.sizeLength(forProduct: product.id, color: color) != nil,
+           !store.sizeRun(forProduct: product.id, color: color).contains(size) { return nil }
         let series = store.seriesForPurchase(id: product.seriesID)
         let schedule = series?.paymentSchedule(batchID: selection.reservationBatchID)
         if !(series?.reservationBatches ?? []).isEmpty, schedule == nil {

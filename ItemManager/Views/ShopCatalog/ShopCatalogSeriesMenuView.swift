@@ -171,18 +171,9 @@ struct ShopCatalogSeriesMenuView: View {
 
     // MARK: 尺码选择（V1.4：选择区补充尺码维度）
 
-    /// 可选尺码：**款式级尺码列**（2026-09-23 款式共享）——
-    /// 同款共享尺码表的尺码维度 → 本商品规格尺码 → 同款其它颜色的规格尺码。
-    /// 唯一口径在 `ShopCatalogStore.sizeRun(forProduct:)`；
-    /// 尺码维度的朝向消歧（种子 columns = S/M/L vs 手填 rows.label = S/M/L）
-    /// 收在 `ShopCatalogSizeChartSharing.sizeLabels`，前台不再自己取行标签。
-    private func sizeOptions(for product: CatalogProduct) -> [String] {
-        store.sizeRun(forProduct: product.id)
-    }
-
     /// 实际生效的尺码：用户已选优先，否则取第一个可选尺码
     private func effectiveSize(for product: CatalogProduct, choice: ShopCatalogWardrobeColorChoice) -> String? {
-        let options = sizeOptions(for: product)
+        let options = store.sizeRun(forProduct: product.id, color: choice.color)
         if let chosen = selectedSize[choice], options.contains(chosen) { return chosen }
         return options.first
     }
@@ -239,7 +230,7 @@ struct ShopCatalogSeriesMenuView: View {
             VStack(alignment: .leading, spacing: 6) {
                 NavigationLink {
                     ShopCatalogProductView(productID: p.id, store: store,
-                                           initialColor: p.pricesByColor == nil ? nil : previewChoice(for: p).color)
+                                           initialColor: previewChoice(for: p).color)
                 } label: {
                     HStack(spacing: 4) {
                         // 标题 = 款式名（与商品详情页同一句话；内外一致口径 2026-09-23）。
@@ -287,13 +278,14 @@ struct ShopCatalogSeriesMenuView: View {
     /// 内容判断或过滤，S / M / L / XL / XXL / 均码 / 数字码一律原样展示。
     @ViewBuilder
     private func sizeChips(_ p: CatalogProduct) -> some View {
-        let options = sizeOptions(for: p)
+        let choice = previewChoice(for: p)
+        let options = store.sizeRun(forProduct: p.id, color: choice.color)
+        let length = store.sizeLength(forProduct: p.id, color: choice.color)
         if !options.isEmpty {
-            let choice = previewChoice(for: p)
             let selected = effectiveSize(for: p, choice: choice)
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 6) {
-                    Text("尺码".appLocalized)
+                    Text((length?.sizeTitle ?? "尺码").appLocalized)
                         .font(.system(size: 10))
                         .foregroundStyle(themeManager.tertiaryTextColor)
                     ForEach(options, id: \.self) { size in
@@ -301,7 +293,7 @@ struct ShopCatalogSeriesMenuView: View {
                         Button {
                             selectedSize[choice] = size
                         } label: {
-                            Text(size.appLocalized)
+                            Text((length == nil ? size : CatalogSizeLength.baseLabel(size)).appLocalized)
                                 .font(.system(size: 11, weight: isSelected ? .semibold : .regular))
                                 .foregroundStyle(isSelected ? .white : themeManager.secondaryTextColor)
                                 .padding(.horizontal, 9)
@@ -481,6 +473,9 @@ struct ShopCatalogSeriesMenuView: View {
     private func colorSelectionPanel(_ group: CardGroup, choices: [ShopCatalogWardrobeColorChoice]) -> some View {
         let selectedCount = choices.count(where: checked.contains)
         let allSelected = selectedCount == choices.count
+        let byLength = Dictionary(grouping: choices) {
+            store.sizeLength(forProduct: $0.productID, color: $0.color)
+        }
         return VStack(alignment: .leading, spacing: 6) {
             HStack {
                 Text("配色".appLocalized)
@@ -497,54 +492,69 @@ struct ShopCatalogSeriesMenuView: View {
                 .buttonStyle(.plain)
                 .foregroundStyle(themeManager.accentTextColor)
             }
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 96), spacing: 8)], spacing: 8) {
-                ForEach(choices, id: \.self) { choice in
-                    let isSelected = checked.contains(choice)
-                    Button {
-                        if isSelected {
-                            checked.remove(choice)
-                        } else {
-                            checked.insert(choice)
-                            activeProductByCard[group.id] = choice.productID
-                            selectedColor[choice.productID] = choice.color
-                        }
-                    } label: {
-                        HStack(spacing: 5) {
-                            Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
-                                .foregroundStyle(themeManager.accentTextColor)
-                                .accessibilityHidden(true)
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(colorLabel(for: choice).appLocalized)
-                                    .foregroundStyle(themeManager.primaryTextColor)
-                                if let product = store.product(id: choice.productID), product.pricesByColor != nil {
-                                    let archive = store.priceArchive(forProduct: product.id, color: choice.color)
-                                    if let price = displayPrice(for: product, color: choice.color, archive: archive) {
-                                        Text(ShopCatalogFormat.price(price, currency: archive.currentCurrency))
-                                            .font(.caption)
-                                            .foregroundStyle(themeManager.secondaryTextColor)
-                                    }
-                                }
-                            }
-                        }
-                        .font(.subheadline.weight(isSelected ? .semibold : .regular))
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 4)
-                        .frame(maxWidth: .infinity, minHeight: 44)
-                        .background(themeManager.accentTextColor.opacity(isSelected ? 0.16 : 0.04),
-                                    in: RoundedRectangle(cornerRadius: 10))
-                        .overlay {
-                            RoundedRectangle(cornerRadius: 10)
-                                .strokeBorder(themeManager.accentTextColor.opacity(isSelected ? 0.55 : 0.2))
-                        }
-                        .contentShape(Rectangle())
+            ForEach(CatalogSizeLength.allCases.map(Optional.some) + [nil], id: \.self) { length in
+                if let choices = byLength[length] {
+                    if let length {
+                        Text(length.title.appLocalized)
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(themeManager.secondaryTextColor)
                     }
-                    .buttonStyle(.plain)
-                    .accessibilityAddTraits(isSelected ? .isSelected : [])
+                    colorSelectionGrid(group, choices: choices, length: length)
                 }
             }
         }
         .padding(.horizontal, 8)
         .padding(.bottom, 8)
+    }
+
+    private func colorSelectionGrid(_ group: CardGroup, choices: [ShopCatalogWardrobeColorChoice],
+                                    length: CatalogSizeLength?) -> some View {
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: 96), spacing: 8)], spacing: 8) {
+            ForEach(choices, id: \.self) { choice in
+                let isSelected = checked.contains(choice)
+                Button {
+                    if isSelected {
+                        checked.remove(choice)
+                    } else {
+                        checked.insert(choice)
+                        activeProductByCard[group.id] = choice.productID
+                        selectedColor[choice.productID] = choice.color
+                    }
+                } label: {
+                    HStack(spacing: 5) {
+                        Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
+                            .foregroundStyle(themeManager.accentTextColor)
+                            .accessibilityHidden(true)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text((length == nil ? colorLabel(for: choice)
+                                    : CatalogSizeLength.baseLabel(colorLabel(for: choice))).appLocalized)
+                                .foregroundStyle(themeManager.primaryTextColor)
+                            if let product = store.product(id: choice.productID), product.pricesByColor != nil {
+                                let archive = store.priceArchive(forProduct: product.id, color: choice.color)
+                                if let price = displayPrice(for: product, color: choice.color, archive: archive) {
+                                    Text(ShopCatalogFormat.price(price, currency: archive.currentCurrency))
+                                        .font(.caption)
+                                        .foregroundStyle(themeManager.secondaryTextColor)
+                                }
+                            }
+                        }
+                    }
+                    .font(.subheadline.weight(isSelected ? .semibold : .regular))
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 4)
+                    .frame(maxWidth: .infinity, minHeight: 44)
+                    .background(themeManager.accentTextColor.opacity(isSelected ? 0.16 : 0.04),
+                                in: RoundedRectangle(cornerRadius: 10))
+                    .overlay {
+                        RoundedRectangle(cornerRadius: 10)
+                            .strokeBorder(themeManager.accentTextColor.opacity(isSelected ? 0.55 : 0.2))
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(isSelected ? .isSelected : [])
+            }
+        }
     }
 
     private func checkCircle(_ choice: ShopCatalogWardrobeColorChoice) -> some View {

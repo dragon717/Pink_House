@@ -463,8 +463,23 @@ final class ShopCatalogStore: ObservableObject {
     /// 前台尺码列（详情页「尺码」行、点菜页尺码 chips、预约尺码选择共用同一口径）：
     /// 款式共享尺码表的尺码维度 → 本商品规格尺码 → 同款其它颜色的规格尺码。
     /// 尺码维度的朝向消歧收在 `ShopCatalogSizeChartSharing.sizeLabels`。
-    func sizeRun(forProduct productID: String) -> [String] {
-        browse.sizeRuns[productID] ?? sizes(forProduct: productID)
+    func sizeRun(forProduct productID: String, color: String? = nil) -> [String] {
+        let labels = browse.sizeRuns[productID] ?? sizes(forProduct: productID)
+        guard let color else { return labels }
+        return CatalogSizeLength.sellableSizes(color: color, chartLabels: labels,
+                                               variantLabels: variantSizes(forProduct: productID, color: color))
+    }
+
+    func sizeLength(forProduct productID: String, color: String?) -> CatalogSizeLength? {
+        CatalogSizeLength.selectionLength(color: color,
+            variantLabels: color.map { variantSizes(forProduct: productID, color: $0) } ?? [],
+            chartLabels: sizeRun(forProduct: productID))
+    }
+
+    private func variantSizes(forProduct productID: String, color: String) -> [String] {
+        var seen = Set<String>()
+        return variants(forProduct: productID).filter { $0.color == color }
+            .compactMap(\.size).filter { !$0.isEmpty && seen.insert($0).inserted }
     }
 
     /// 款式公共档案（SPU 面料 / 款式描述，2026-09-23 录入端重构）。

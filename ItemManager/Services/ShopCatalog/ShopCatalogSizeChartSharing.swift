@@ -125,6 +125,8 @@ nonisolated enum ShopCatalogSizeChartSharing {
         let columns = normalized.columns.filter { !$0.isEmpty }
         let rowLabels = normalized.rows.map(\.label).filter { !$0.isEmpty }
 
+        if !CatalogSizeLength.groups(in: rowLabels).isEmpty { return rowLabels }
+        if !CatalogSizeLength.groups(in: columns).isEmpty { return columns }
         if looksLikeSizeRun(columns) { return columns }
         if looksLikeSizeRun(rowLabels) { return rowLabels }
         // 两轴都不像尺码（2026-09-24 零过滤需求兜底）：返回**汉字词元更少**的轴 ——

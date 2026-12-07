@@ -305,7 +305,7 @@ struct ShopCatalogWardrobeMergeView: View {
             ForEach(choices, id: \.self) { choice in
                 let isSelected = selectedColors.contains(choice)
                 let label = choice.color ?? store.product(id: choice.productID)?.name ?? ""
-                let sizes = store.sizeRun(forProduct: choice.productID)
+                let sizes = store.sizeRun(forProduct: choice.productID, color: choice.color)
                 HStack {
                     Button {
                         if isSelected { selectedColors.remove(choice) } else { selectedColors.insert(choice) }
@@ -319,7 +319,7 @@ struct ShopCatalogWardrobeMergeView: View {
                     .accessibilityAddTraits(isSelected ? .isSelected : [])
                     if isSelected && !sizes.isEmpty {
                         Picker("尺码".appLocalized, selection: Binding(
-                            get: { sizeByColorChoice[choice] },
+                            get: { effectiveSize(for: choice) },
                             set: { sizeByColorChoice[choice] = $0 }
                         )) {
                             Text("未选择".appLocalized).tag(nil as String?)
@@ -333,6 +333,12 @@ struct ShopCatalogWardrobeMergeView: View {
         }
         .padding(14)
         .themeSkinSectionCard(cornerRadius: 16)
+    }
+
+    private func effectiveSize(for choice: ShopCatalogWardrobeColorChoice) -> String? {
+        sizeByColorChoice[choice].flatMap { size in
+            store.sizeRun(forProduct: choice.productID, color: choice.color).contains(size) ? size : nil
+        }
     }
 
     private var batchSeries: [CatalogSeries] {
@@ -425,7 +431,7 @@ struct ShopCatalogWardrobeMergeView: View {
 
     private func selectedItem(_ product: CatalogProduct, choice: ShopCatalogWardrobeColorChoice,
                               option: ShopCatalogWardrobeEntryOption?) -> some View {
-        let size = sizeByColorChoice[choice]
+        let size = effectiveSize(for: choice)
         let imageID = ShopCatalogWardrobeImageImporter.references(
             product: product, store: store, selectedColor: choice.color).first
         let asset = imageID.flatMap { store.asset(id: $0) }
@@ -720,7 +726,7 @@ struct ShopCatalogWardrobeMergeView: View {
                 return ShopCatalogWardrobeDraftBuilder.Selection(
                     productID: id,
                     color: choice.color,
-                    size: sizeByColorChoice[choice],
+                    size: effectiveSize(for: choice),
                     priceMode: resolvedMode,
                     reservationBatchID: reservationBatchBySeries[item.seriesID],
                     customFinalPaymentDate: saveIndividually ? sharedFinalPaymentDate : customFinalPaymentDates[id]

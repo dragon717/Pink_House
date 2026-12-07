@@ -1,6 +1,12 @@
 import SwiftUI
 
 struct ShopCatalogProductInfoCard: View {
+    struct SizeSection: Identifiable {
+        let length: CatalogSizeLength?
+        let sizes: [String]
+        var id: CatalogSizeLength? { length }
+    }
+
     let title: ShopCatalogProductTitle?
     let name: String
     let shopName: String?
@@ -8,7 +14,7 @@ struct ShopCatalogProductInfoCard: View {
     let season: String?
     let category: String?
     let colors: [String]
-    let sizes: [String]
+    let sizeSections: [SizeSection]
     let fabric: String?
     let description: String?
     @Environment(ThemeManager.self) private var themeManager
@@ -46,8 +52,10 @@ struct ShopCatalogProductInfoCard: View {
             if !colors.isEmpty {
                 specRow(label: "配色", values: colors)
             }
-            if !sizes.isEmpty {
-                specRow(label: "尺码", values: sizes)
+            ForEach(sizeSections) { section in
+                if !section.sizes.isEmpty {
+                    specRow(label: section.length?.sizeTitle ?? "尺码", values: section.sizes)
+                }
             }
             // 面料 / 款式描述：**款式级公共属性**（2026-09-23 录入端重构）——
             // 读的是款式档案，同款各颜色显示同一份；不再是「每个颜色各存一份描述」。

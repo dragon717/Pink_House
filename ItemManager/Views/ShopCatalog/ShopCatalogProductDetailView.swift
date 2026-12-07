@@ -86,7 +86,7 @@ struct ShopCatalogProductView: View {
                             title: productTitle, name: product?.name ?? "",
                             shopName: shop?.name, yearMonth: series?.yearMonthText,
                             season: series?.season, category: product?.category,
-                            colors: colors, sizes: sizes,
+                            colors: colors, sizeSections: sizeSections,
                             fabric: styleFabric, description: styleDescription)
                             .padding(.horizontal)
                         if let series {
@@ -191,9 +191,23 @@ struct ShopCatalogProductView: View {
     /// 而 SPU/SKU 结构下每个颜色是独立商品 → 本商品只有自己那一色，纯名称命名时一条都没有
     /// → 整行消失，但标题仍写着「· N 色」。现在与标题同源（`designColors`）。
     private var colors: [String] { store.designColors(forProduct: productID) }
-    /// 尺码行（卡外的尺码信息）：与点菜页 chips / 预约尺码共用同一份「款式级尺码列」——
-    /// 同款任一颜色填了尺码表，这里就跟着变（2026-09-23 款式共享）。
-    private var sizes: [String] { store.sizeRun(forProduct: productID) }
+    private var sizeSections: [ShopCatalogProductInfoCard.SizeSection] {
+        let choices = Dictionary(grouping: wardrobeColorChoices) {
+            store.sizeLength(forProduct: $0.productID, color: $0.color)
+        }
+        guard choices.keys.contains(where: { $0 != nil }) else {
+            return [.init(length: nil, sizes: store.sizeRun(forProduct: productID))]
+        }
+        return (CatalogSizeLength.allCases.map(Optional.some) + [nil]).compactMap { length in
+            guard let choices = choices[length] else { return nil }
+            var seen = Set<String>()
+            let sizes = choices.flatMap {
+                store.sizeRun(forProduct: $0.productID, color: $0.color)
+            }.map { length == nil ? $0 : CatalogSizeLength.baseLabel($0) }
+                .filter { seen.insert($0).inserted }
+            return .init(length: length, sizes: sizes)
+        }
+    }
 
     /// 款式面料（**款式级公共属性**：同款各颜色显示同一份）
     private var styleFabric: String? { store.fabric(forProduct: productID) }
@@ -236,7 +250,17 @@ struct ShopCatalogProductView: View {
                     .font(.system(size: 15, weight: .semibold))
                     .foregroundStyle(themeManager.primaryTextColor)
                 if plan.showsTable {
-                    structuredTable(columns: chart.columns, rows: chart.rows, cornerLabel: "尺码")
+                    let sections = CatalogSizeLength.tableSections(chart)
+                    ForEach(sections) { section in
+                        if let length = section.length {
+                            Text((length == .long ? "长款尺码表" : "短款尺码表").appLocalized)
+                                .font(.subheadline.weight(.medium))
+                        } else if sections.count > 1 {
+                            Text("其他尺码".appLocalized).font(.subheadline.weight(.medium))
+                        }
+                        structuredTable(columns: section.columns, rows: section.rows,
+                                        cornerLabel: section.sizesAreInColumns ? "部位" : "尺码")
+                    }
                 }
                 // 原图折叠区：渲染决策一律来自 ShopCatalogChartDisclosure，
                 // 视图只持有用户意图（isSizeChartImageExpanded），不自己拼折叠分支。
@@ -1523,10 +1547,12 @@ struct ShopCatalogReservationSheet: View {
     private var shop: CatalogShop? { series.map { store.shop(id: $0.shopID) } ?? nil }
     private var effectiveColor: String? {
         if let selectedColor { return selectedColor }
-        guard product?.pricesByColor != nil else { return nil }
         let colors = store.colors(forProduct: productID)
-        if let initialColor, colors.contains(initialColor) { return initialColor }
-        return colors.first
+        let preferred = initialColor.flatMap { colors.contains($0) ? $0 : nil } ?? colors.first
+        if product?.pricesByColor != nil || colors.contains(where: {
+            store.sizeLength(forProduct: productID, color: $0) != nil
+        }) { return preferred }
+        return nil
     }
 
     private var archive: CatalogPriceArchive {
@@ -1601,8 +1627,10 @@ struct ShopCatalogReservationSheet: View {
         )
     }
 
-    /// 尺码候选：款式共享口径（同款任一颜色填过尺码表 → 这里就有；2026-09-23）
-    private var sizeRun: [String] { store.sizeRun(forProduct: productID) }
+    private var sizeRun: [String] { store.sizeRun(forProduct: productID, color: effectiveColor) }
+    private var effectiveSize: String? {
+        selectedSize.flatMap { sizeRun.contains($0) ? $0 : nil }
+    }
 
     var body: some View {
         NavigationStack {
@@ -1676,7 +1704,7 @@ struct ShopCatalogReservationSheet: View {
             }
             if !sizeRun.isEmpty {
                 Section("尺码") {
-                    chipGrid(sizeRun, selection: $selectedSize)
+                    chipGrid(sizeRun, selection: Binding(get: { effectiveSize }, set: { selectedSize = $0 }))
                 }
             }
             Section("金额（自动读取，无需填写）") {
@@ -1801,7 +1829,7 @@ struct ShopCatalogReservationSheet: View {
         let selection = ShopCatalogWardrobeDraftBuilder.Selection(
             productID: productID,
             color: effectiveColor,
-            size: selectedSize,
+            size: effectiveSize,
             priceMode: priceMode,
             reservationBatchID: selectedReservationBatchID,
             customFinalPaymentDate: customFinalPaymentDate
