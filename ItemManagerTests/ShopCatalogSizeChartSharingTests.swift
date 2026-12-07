@@ -225,6 +225,23 @@ final class ShopCatalogSizeChartSharingTests: XCTestCase {
                        "旧实现取 rows.label 会显示成「胸围 / 裙长」")
     }
 
+    func testLengthSuffixOnMeasurementColumnsDoesNotChangeTheSizeAxis() {
+        let mixed = chart("p-red", columns: ["后裙长", "后上身边(短)", "后上身边(长)"],
+                          rows: [.init(label: "XS", values: ["96", "29", "33"]),
+                                 .init(label: "S", values: ["98", "31", "35"])])
+        let axis = ShopCatalogSizeChartSharing.sizeAxis(of: mixed)
+        XCTAssertFalse(axis.isColumns)
+        XCTAssertEqual(axis.labels, ["XS", "S"])
+    }
+
+    func testTaggedSizeColumnsStayOnTheSizeAxis() {
+        let mixed = chart("p-red", columns: ["S（长）", "M（短）"],
+                          rows: [.init(label: "裙长", values: ["105", "90"])])
+        let axis = ShopCatalogSizeChartSharing.sizeAxis(of: mixed)
+        XCTAssertTrue(axis.isColumns)
+        XCTAssertEqual(axis.labels, ["S（长）", "M（短）"])
+    }
+
     func testSizeLabelsUsesRowLabelsForManualOrientation() {
         // 手填 / OCR 口径（角落标签「尺码」）：columns = 部位，rows.label = 尺码
         let manual = chart("p-red", columns: ["胸围", "衣长"],

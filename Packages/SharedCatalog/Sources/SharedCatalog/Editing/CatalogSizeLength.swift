@@ -77,10 +77,8 @@ public enum CatalogSizeLength: String, CaseIterable, Codable, Sendable {
     }
 
     /// 发布包可把尺码写在行或列。按对应轴切分，并保留未标版型的原始测量。
-    public static func tableSections(_ chart: CatalogSizeChart) -> [TableSection] {
-        let rowLabels = chart.rows.map(\.label)
-        let sizesAreInColumns = groups(in: rowLabels).isEmpty && !groups(in: chart.columns).isEmpty
-        let labels = sizesAreInColumns ? chart.columns : rowLabels
+    public static func tableSections(_ chart: CatalogSizeChart, sizesAreInColumns: Bool) -> [TableSection] {
+        let labels = sizesAreInColumns ? chart.columns : chart.rows.map(\.label)
         let lengths = groups(in: labels)
         guard !lengths.isEmpty else {
             return [TableSection(length: nil, columns: chart.columns, rows: chart.rows,

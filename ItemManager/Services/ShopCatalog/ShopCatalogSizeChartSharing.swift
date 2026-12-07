@@ -121,23 +121,30 @@ nonisolated enum ShopCatalogSizeChartSharing {
     /// 走 `CatalogManualChartText.normalized` 是为了兼容旧数据里混进列头的「尺码」标签列。
     static func sizeLabels(of chart: CatalogSizeChart?) -> [String] {
         guard let chart else { return [] }
+        return sizeAxis(of: chart).labels
+    }
+
+    static func sizeAxis(of chart: CatalogSizeChart) -> (labels: [String], isColumns: Bool) {
         let normalized = CatalogManualChartText.normalized(columns: chart.columns, rows: chart.rows)
         let columns = normalized.columns.filter { !$0.isEmpty }
         let rowLabels = normalized.rows.map(\.label).filter { !$0.isEmpty }
 
-        if !CatalogSizeLength.groups(in: rowLabels).isEmpty { return rowLabels }
-        if !CatalogSizeLength.groups(in: columns).isEmpty { return columns }
-        if looksLikeSizeRun(columns) { return columns }
-        if looksLikeSizeRun(rowLabels) { return rowLabels }
-        // 两轴都不像尺码（2026-09-24 零过滤需求兜底）：返回**汉字词元更少**的轴 ——
-        // 部位轴（胸围 / 腰围）全汉字，尺码轴（S / M / 4XL…）通常无汉字；
-        // 旧行为（无条件取行标签）会把 "4XL" 这类未识别格式的尺码列整个吞成 ["胸围"]。
-        // 汉字数打平则维持旧行为（行标签优先）。
-        if !columns.isEmpty,
-           hanTokenCount(columns) < hanTokenCount(rowLabels.isEmpty ? columns : rowLabels) {
-            return columns
+        func containsTaggedSize(_ labels: [String]) -> Bool {
+            labels.contains {
+                CatalogSizeLength.match($0) != nil && isSizeToken(CatalogSizeLength.baseLabel($0))
+            }
         }
-        return rowLabels.isEmpty ? columns : rowLabels
+
+        // 「后上身边（短）」是测量项。只有后缀前的文字本身像尺码时，才据此决定尺码轴。
+        if containsTaggedSize(rowLabels) { return (rowLabels, false) }
+        if containsTaggedSize(columns) { return (columns, true) }
+        if looksLikeSizeRun(columns) { return (columns, true) }
+        if looksLikeSizeRun(rowLabels) { return (rowLabels, false) }
+        // 自定义尺码格式保留，两个方向都无法确定时优先采用汉字词元较少的一轴。
+        if !columns.isEmpty, rowLabels.isEmpty || hanTokenCount(columns) < hanTokenCount(rowLabels) {
+            return (columns, true)
+        }
+        return (rowLabels, false)
     }
 
     /// 词元里含汉字的个数（兜底择轴用）

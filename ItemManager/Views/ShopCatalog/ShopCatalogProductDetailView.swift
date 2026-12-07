@@ -250,7 +250,8 @@ struct ShopCatalogProductView: View {
                     .font(.system(size: 15, weight: .semibold))
                     .foregroundStyle(themeManager.primaryTextColor)
                 if plan.showsTable {
-                    let sections = CatalogSizeLength.tableSections(chart)
+                    let axis = ShopCatalogSizeChartSharing.sizeAxis(of: chart)
+                    let sections = CatalogSizeLength.tableSections(chart, sizesAreInColumns: axis.isColumns)
                     ForEach(sections) { section in
                         if let length = section.length {
                             Text((length == .long ? "长款尺码表" : "短款尺码表").appLocalized)

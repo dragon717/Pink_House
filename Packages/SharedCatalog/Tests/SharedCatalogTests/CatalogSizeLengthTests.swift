@@ -43,7 +43,7 @@ final class CatalogSizeLengthTests: XCTestCase {
         let withSizeRows = CatalogSizeChart(id: "rows", productID: "op", columns: ["裙长"],
             rows: [.init(label: "S（短）", values: ["90"]), .init(label: "S（长）", values: ["105"]),
                    .init(label: "备注", values: ["以实物为准"])])
-        let rowTables = CatalogSizeLength.tableSections(withSizeRows)
+        let rowTables = CatalogSizeLength.tableSections(withSizeRows, sizesAreInColumns: false)
         XCTAssertEqual(rowTables.map(\.length), [.long, .short, nil])
         XCTAssertEqual(rowTables.map { $0.rows[0].label }, ["S", "S", "备注"])
         XCTAssertEqual(rowTables.map { $0.rows[0].values[0] }, ["105", "90", "以实物为准"])
@@ -52,10 +52,21 @@ final class CatalogSizeLengthTests: XCTestCase {
             columns: ["S（短）", "S（长）", "M（长）"],
             rows: [.init(label: "裙长", values: ["90", "105", "109"]),
                    .init(label: "腰围", values: ["66", "66"])])
-        let columnTables = CatalogSizeLength.tableSections(withSizeColumns)
+        let columnTables = CatalogSizeLength.tableSections(withSizeColumns, sizesAreInColumns: true)
         XCTAssertEqual(columnTables.map(\.length), [.long, .short])
         XCTAssertEqual(columnTables.map(\.columns), [["S", "M"], ["S"]])
         XCTAssertEqual(columnTables.map { $0.rows[0].values }, [["105", "109"], ["90"]])
         XCTAssertEqual(columnTables[0].rows[1].values, ["66", nil])
+    }
+
+    func testLengthSuffixInMeasurementNameDoesNotSplitSizeRows() {
+        let chart = CatalogSizeChart(id: "measurement", productID: "jsk",
+            columns: ["后上身边(短)", "后上身边(长)"],
+            rows: [.init(label: "S", values: ["29", "33"]), .init(label: "M", values: ["31", "35"])])
+        let sections = CatalogSizeLength.tableSections(chart, sizesAreInColumns: false)
+        XCTAssertEqual(sections.count, 1)
+        XCTAssertNil(sections[0].length)
+        XCTAssertEqual(sections[0].columns, chart.columns)
+        XCTAssertEqual(sections[0].rows, chart.rows)
     }
 }
