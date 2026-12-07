@@ -49,7 +49,7 @@ final class CatalogSizeLengthTests: XCTestCase {
         XCTAssertEqual(rowTables.map { $0.rows[0].values[0] }, ["105", "90", "以实物为准"])
 
         let withSizeColumns = CatalogSizeChart(id: "columns", productID: "op",
-            columns: ["S（短）", "S（长）", "M（长）"],
+            columns: ["尺码", "S（短）", "S（长）", "M（长）"],
             rows: [.init(label: "裙长", values: ["90", "105", "109"]),
                    .init(label: "腰围", values: ["66", "66"])])
         let columnTables = CatalogSizeLength.tableSections(withSizeColumns, sizesAreInColumns: true)
